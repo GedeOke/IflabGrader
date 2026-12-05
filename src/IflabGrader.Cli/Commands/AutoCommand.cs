@@ -67,18 +67,19 @@ public static class AutoCommand
         AnsiConsole.MarkupLine($"[green]Tahap 1 selesai:[/] {fetchReport.Batches.Count} batch disiapkan di [cyan]{Markup.Escape(fetchReport.AntigravityProjectPath)}[/]");
         AnsiConsole.WriteLine();
 
-        // 2. Auto-trigger Antigravity runner (CLI / ConversationService), fallback to manual pause if needed
+        // 2. Auto-trigger Antigravity runner only for batches that still have pending NeedsAiGrading PDFs
         var agyRunner = services.GetRequiredService<IAntigravityRunner>();
         var batchIds = fetchReport.Batches.Select(b => b.BatchId).ToList();
-        var pendingBeforeAuto = await CountPendingAiAsync(reviewSvc, batchIds, allowMismatch, ct);
+        var pendingBatchIds = await GetPendingAiBatchIdsAsync(reviewSvc, batchIds, allowMismatch, ct);
+        var pendingBeforeAuto = await CountPendingAiAsync(reviewSvc, pendingBatchIds, allowMismatch, ct);
         if (pendingBeforeAuto > 0)
         {
             AntigravityRunResult runResult = null!;
             await AnsiConsole.Status()
                 .Spinner(Spinner.Known.Line)
-                .StartAsync($"Tahap 2/4: Memicu penilaian otomatis Antigravity ({pendingBeforeAuto} PDF)...", async _ =>
+                .StartAsync($"Tahap 2/4: Menilai otomatis {pendingBatchIds.Count} batch ({pendingBeforeAuto} PDF) via Antigravity...", async _ =>
                 {
-                    runResult = await agyRunner.RunGradingAsync(fetchReport.AntigravityProjectPath, batchIds, ct);
+                    runResult = await agyRunner.RunGradingAsync(fetchReport.AntigravityProjectPath, pendingBatchIds, ct);
                 });
 
             if (runResult.ExecutedAutomatically)
@@ -159,6 +160,24 @@ public static class AutoCommand
 
         AnsiConsole.MarkupLine("[green bold]Auto pipeline selesai: semua nilai berhasil dikirim ke Moodle dan Spreadsheet.[/]");
         return 0;
+    }
+
+    private static async Task<List<string>> GetPendingAiBatchIdsAsync(
+        ReviewService reviewSvc,
+        IReadOnlyList<string> batchIds,
+        bool allowMismatch,
+        CancellationToken ct)
+    {
+        var result = new List<string>();
+        foreach (var bid in batchIds)
+        {
+            var reviewed = await reviewSvc.ReviewAsync(bid, allowMismatch, ct);
+            var hasPending = reviewed.SelectMany(r => r.Draft.Entries)
+                .Any(e => e.WorkStatus == StudentWorkStatus.NeedsAiGrading && !e.FinalScore.HasValue);
+            if (hasPending) result.Add(bid);
+        }
+
+        return result;
     }
 
     private static async Task<int> CountPendingAiAsync(

@@ -44,7 +44,7 @@ public sealed class HybridAntigravityRunner : IAntigravityRunner
 
         if (allowCli && !string.IsNullOrWhiteSpace(_settings.CliCommand) && _cliExists(_settings.CliCommand))
         {
-            return await RunViaCliAsync(projectRoot, prompt, ct);
+            return await RunViaCliPerBatchAsync(projectRoot, batchIds, ct);
         }
 
         var lsAddress = _getEnv("ANTIGRAVITY_LS_ADDRESS");
@@ -62,45 +62,71 @@ public sealed class HybridAntigravityRunner : IAntigravityRunner
             Message: $"CLI '{_settings.CliCommand}' tidak ditemukan dan ANTIGRAVITY_LS_ADDRESS tidak aktif; beralih ke mode manual.");
     }
 
-    private async Task<AntigravityRunResult> RunViaCliAsync(string projectRoot, string prompt, CancellationToken ct)
+    private async Task<AntigravityRunResult> RunViaCliPerBatchAsync(
+        string projectRoot,
+        IReadOnlyList<string> batchIds,
+        CancellationToken ct)
     {
-        var escapedPrompt = prompt.Replace("\"", "\\\"").Replace("\r", " ").Replace("\n", " ");
-        var args = _settings.CliArgsTemplate.Replace("{prompt}", escapedPrompt, StringComparison.OrdinalIgnoreCase);
-
-        _logger.LogInformation("Invoking Antigravity CLI '{Cmd}' in {ProjectRoot}.", _settings.CliCommand, projectRoot);
-
-        using var proc = new Process
+        var completed = 0;
+        for (var i = 0; i < batchIds.Count; i++)
         {
-            StartInfo = new ProcessStartInfo
+            ct.ThrowIfCancellationRequested();
+            var batchId = batchIds[i];
+            var batchPrompt = BuildSingleBatchPrompt(projectRoot, batchId);
+            var escapedPrompt = batchPrompt.Replace("\"", "\\\"").Replace("\r", " ").Replace("\n", " ");
+            var args = _settings.CliArgsTemplate
+                .Replace("{projectRoot}", projectRoot, StringComparison.OrdinalIgnoreCase)
+                .Replace("{prompt}", escapedPrompt, StringComparison.OrdinalIgnoreCase);
+
+            _logger.LogInformation("[{Index}/{Total}] Invoking Antigravity CLI '{Cmd}' for batch '{BatchId}'.",
+                i + 1, batchIds.Count, _settings.CliCommand, batchId);
+
+            using var proc = new Process
             {
-                FileName = _settings.CliCommand,
-                Arguments = args,
-                WorkingDirectory = projectRoot,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true
+                StartInfo = new ProcessStartInfo
+                {
+                    FileName = _settings.CliCommand,
+                    Arguments = args,
+                    WorkingDirectory = projectRoot,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                }
+            };
+
+            proc.Start();
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeoutCts.CancelAfter(TimeSpan.FromMinutes(Math.Max(1, _settings.TimeoutMinutes)));
+
+            var stdoutTask = proc.StandardOutput.ReadToEndAsync(timeoutCts.Token);
+            var stderrTask = proc.StandardError.ReadToEndAsync(timeoutCts.Token);
+            await proc.WaitForExitAsync(timeoutCts.Token);
+
+            var stdout = (await stdoutTask).Trim();
+            var stderr = (await stderrTask).Trim();
+
+            if (!string.IsNullOrWhiteSpace(stdout))
+            {
+                var snippet = stdout.Length > 400 ? stdout[..400] + "..." : stdout;
+                _logger.LogInformation("Batch '{BatchId}' CLI stdout: {Stdout}", batchId, snippet);
             }
-        };
 
-        proc.Start();
-        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeoutCts.CancelAfter(TimeSpan.FromMinutes(Math.Max(1, _settings.TimeoutMinutes)));
+            if (!string.IsNullOrWhiteSpace(stderr))
+            {
+                _logger.LogWarning("Batch '{BatchId}' CLI stderr: {Stderr}", batchId, stderr);
+            }
 
-        var stdoutTask = proc.StandardOutput.ReadToEndAsync(timeoutCts.Token);
-        var stderrTask = proc.StandardError.ReadToEndAsync(timeoutCts.Token);
-        await proc.WaitForExitAsync(timeoutCts.Token);
+            if (proc.ExitCode != 0)
+            {
+                throw new InvalidOperationException($"Antigravity CLI exited with code {proc.ExitCode} on batch '{batchId}': {stderr}");
+            }
 
-        var stderr = await stderrTask;
-        _ = await stdoutTask;
-
-        if (proc.ExitCode != 0)
-        {
-            throw new InvalidOperationException($"Antigravity CLI exited with code {proc.ExitCode}: {stderr.Trim()}");
+            completed++;
         }
 
-        _logger.LogInformation("Antigravity CLI finished grading successfully.");
-        return new AntigravityRunResult(true, "Cli", null, "Penilaian otomatis via Antigravity CLI selesai.");
+        _logger.LogInformation("Antigravity CLI finished {Count}/{Total} batches.", completed, batchIds.Count);
+        return new AntigravityRunResult(true, "Cli", null, $"Penilaian otomatis via Antigravity CLI selesai ({completed}/{batchIds.Count} batch).");
     }
 
     private async Task<AntigravityRunResult> RunViaConversationApiAsync(
@@ -179,6 +205,17 @@ public sealed class HybridAntigravityRunner : IAntigravityRunner
         using var resp = await _httpClient.SendAsync(req, ct);
         resp.EnsureSuccessStatusCode();
         return await resp.Content.ReadAsStringAsync(ct);
+    }
+
+    private string BuildSingleBatchPrompt(string projectRoot, string batchId)
+    {
+        var batchDir = Path.Combine(projectRoot, "batches", batchId);
+        return $"Langsung kerjakan tanpa bertanya. Fokus HANYA pada 1 batch di folder '{batchDir}'. "
+             + $"1) Baca '{Path.Combine(batchDir, "batch-manifest.json")}', '{Path.Combine(batchDir, "soal", "intro.md")}', dan '{Path.Combine(batchDir, "grades-draft.json")}'. "
+             + $"2) Baca SEMUA file PDF di '{Path.Combine(batchDir, "submissions")}' untuk entry yang workStatus='NeedsAiGrading' dan finalScore=null. "
+             + $"3) Terapkan aturan: {_settings.PromptInstructions} "
+             + $"4) Tulis hasil penilaian langsung ke '{Path.Combine(batchDir, "grades-draft.json")}' (JSON valid, jangan ubah userId/sheetNpm/moodleNpm/studentName/sheetRow/targetCellA1/targetColumnIndex/matchStatus/workStatus). "
+             + "5) Jawab singkat 'DONE' setelah file tersimpan.";
     }
 
     private string BuildGradingPrompt(string projectRoot, IReadOnlyList<string> batchIds)

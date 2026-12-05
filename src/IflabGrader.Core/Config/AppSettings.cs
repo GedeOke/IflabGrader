@@ -52,7 +52,7 @@ public sealed class AntigravitySettings
     public string PromptInstructions { get; set; } = string.Empty;
     public string RunnerMode { get; set; } = "Auto";
     public string CliCommand { get; set; } = "agy";
-    public string CliArgsTemplate { get; set; } = "-p \"{prompt}\"";
+    public string CliArgsTemplate { get; set; } = "--dangerously-skip-permissions --add-dir \"{projectRoot}\" -p \"{prompt}\"";
     public string Model { get; set; } = "flash";
     public string? ProjectId { get; set; }
     public int PollIntervalSeconds { get; set; } = 5;

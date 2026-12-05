@@ -28,10 +28,11 @@ public static class InteractiveMenu
                         "4. Review draft nilai hasil Antigravity",
                         "5. Push nilai (Dry-Run / simulasi)",
                         "6. Push nilai (Apply / kirim nyata ke Moodle & Sheet)",
-                        "7. Buka folder workspace Antigravity",
-                        "8. Keluar"));
+                        "7. Clean / arsipkan batch yang sudah di-push",
+                        "8. Buka folder workspace Antigravity",
+                        "9. Keluar"));
 
-            if (choice.StartsWith("8.", StringComparison.Ordinal))
+            if (choice.StartsWith("9.", StringComparison.Ordinal))
             {
                 return 0;
             }
@@ -84,6 +85,20 @@ public static class InteractiveMenu
                     }
                 }
                 else if (choice.StartsWith("7.", StringComparison.Ordinal))
+                {
+                    var includeAll = AnsiConsole.Confirm("Arsipkan semua batch termasuk yang belum di-push?", defaultValue: false);
+                    await Commands.CleanCommand.ExecuteAsync(services, apply: false, includeAll: includeAll, ct);
+                    var confirm = AnsiConsole.Confirm("[yellow]Pindahkan batch tersebut ke folder archive/ sekarang?[/]", defaultValue: false);
+                    if (confirm)
+                    {
+                        await Commands.CleanCommand.ExecuteAsync(services, apply: true, includeAll: includeAll, ct);
+                    }
+                    else
+                    {
+                        AnsiConsole.MarkupLine("[grey]Arsip dibatalkan oleh pengguna.[/]");
+                    }
+                }
+                else if (choice.StartsWith("8.", StringComparison.Ordinal))
                 {
                     Directory.CreateDirectory(workspacePath);
                     Process.Start(new ProcessStartInfo

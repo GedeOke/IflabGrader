@@ -70,12 +70,18 @@ public sealed class GradingBatchRepository : IGradingBatchRepository
 
         foreach (var att in introAttachments)
         {
-            await File.WriteAllBytesAsync(Path.Combine(soalDir, SanitizeFileName(att.Key)), att.Value, ct);
+            var attName = SanitizeFileName(att.Key);
+            var attPath = Path.Combine(soalDir, attName);
+            await File.WriteAllBytesAsync(attPath, att.Value, ct);
+            await TryWriteExtractedTextSidecarAsync(attPath, att.Value, ct);
         }
 
         foreach (var pdf in studentPdfs)
         {
-            await File.WriteAllBytesAsync(Path.Combine(subDir, SanitizeFileName(pdf.Key)), pdf.Value, ct);
+            var pdfName = SanitizeFileName(pdf.Key);
+            var pdfPath = Path.Combine(subDir, pdfName);
+            await File.WriteAllBytesAsync(pdfPath, pdf.Value, ct);
+            await TryWriteExtractedTextSidecarAsync(pdfPath, pdf.Value, ct);
         }
 
         await File.WriteAllTextAsync(
@@ -124,6 +130,47 @@ public sealed class GradingBatchRepository : IGradingBatchRepository
         var json = await File.ReadAllTextAsync(path, ct);
         return JsonSerializer.Deserialize<GradeDraftFile>(json, JsonOptions)
             ?? throw new InvalidOperationException($"Invalid grades-draft.json at '{path}'.");
+    }
+
+    public Task<string> ArchiveBatchAsync(string batchId, CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        var sourceDir = Path.Combine(BatchesRoot, batchId);
+        if (!Directory.Exists(sourceDir))
+        {
+            throw new DirectoryNotFoundException($"Batch directory not found: '{sourceDir}'.");
+        }
+
+        var archiveRoot = Path.Combine(ProjectRoot, "archive");
+        Directory.CreateDirectory(archiveRoot);
+
+        var destDir = Path.Combine(archiveRoot, batchId);
+        if (Directory.Exists(destDir))
+        {
+            var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
+            destDir = Path.Combine(archiveRoot, $"{batchId}_{stamp}");
+        }
+
+        Directory.Move(sourceDir, destDir);
+        _logger.LogInformation("Archived batch '{BatchId}' to '{DestDir}'.", batchId, destDir);
+        return Task.FromResult(destDir);
+    }
+
+    private static async Task TryWriteExtractedTextSidecarAsync(string filePath, byte[] bytes, CancellationToken ct)
+    {
+        if (!filePath.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        var extracted = PdfTextExtractor.TryExtractText(bytes);
+        if (string.IsNullOrWhiteSpace(extracted))
+        {
+            return;
+        }
+
+        var txtPath = Path.ChangeExtension(filePath, ".txt");
+        await File.WriteAllTextAsync(txtPath, extracted, ct);
     }
 
     public static string SanitizeFileName(string name)

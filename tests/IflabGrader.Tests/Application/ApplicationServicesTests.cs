@@ -41,6 +41,7 @@ public sealed class ApplicationServicesTests
             Task.FromResult<IReadOnlyList<string>>([manifest.BatchId]);
         public Task<BatchManifest> LoadBatchManifestAsync(string batchId, CancellationToken ct = default) => Task.FromResult(manifest);
         public Task<GradeDraftFile> LoadGradeDraftAsync(string batchId, CancellationToken ct = default) => Task.FromResult(draft);
+        public Task<string> ArchiveBatchAsync(string batchId, CancellationToken ct = default) => Task.FromResult($"archive/{batchId}");
     }
 
     private sealed class FakeAuditRepo : IAuditLogRepository

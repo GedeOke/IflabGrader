@@ -14,25 +14,29 @@ public sealed class HybridAntigravityRunner : IAntigravityRunner
     private readonly ILogger<HybridAntigravityRunner> _logger;
     private readonly Func<string, string?> _getEnv;
     private readonly Func<string, bool> _cliExists;
+    private readonly Func<string, string, string, CancellationToken, Task<(int ExitCode, string Stdout, string Stderr)>> _runProcess;
 
     public HybridAntigravityRunner(
         AntigravitySettings settings,
         HttpClient httpClient,
         ILogger<HybridAntigravityRunner> logger,
         Func<string, string?>? getEnv = null,
-        Func<string, bool>? cliExists = null)
+        Func<string, bool>? cliExists = null,
+        Func<string, string, string, CancellationToken, Task<(int ExitCode, string Stdout, string Stderr)>>? runProcess = null)
     {
         _settings = settings;
         _httpClient = httpClient;
         _logger = logger;
         _getEnv = getEnv ?? Environment.GetEnvironmentVariable;
         _cliExists = cliExists ?? CheckExecutableOnPath;
+        _runProcess = runProcess ?? RunProcessAsync;
     }
 
     public async Task<AntigravityRunResult> RunGradingAsync(
         string projectRoot,
         IReadOnlyList<string> batchIds,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        Action<AntigravityBatchProgress>? onProgress = null)
     {
         var prompt = BuildGradingPrompt(projectRoot, batchIds);
         var mode = (_settings.RunnerMode ?? "Auto").Trim();
@@ -44,7 +48,7 @@ public sealed class HybridAntigravityRunner : IAntigravityRunner
 
         if (allowCli && !string.IsNullOrWhiteSpace(_settings.CliCommand) && _cliExists(_settings.CliCommand))
         {
-            return await RunViaCliPerBatchAsync(projectRoot, batchIds, ct);
+            return await RunViaCliPerBatchAsync(projectRoot, batchIds, onProgress, ct);
         }
 
         var lsAddress = _getEnv("ANTIGRAVITY_LS_ADDRESS");
@@ -83,14 +87,18 @@ public sealed class HybridAntigravityRunner : IAntigravityRunner
     private async Task<AntigravityRunResult> RunViaCliPerBatchAsync(
         string projectRoot,
         IReadOnlyList<string> batchIds,
+        Action<AntigravityBatchProgress>? onProgress,
         CancellationToken ct)
     {
         var maxConcurrency = Math.Max(1, _settings.MaxConcurrency);
+        var maxAttempts = 1 + Math.Max(0, _settings.MaxRetries);
         var completed = 0;
+        var active = 0;
+        var failed = 0;
         var total = batchIds.Count;
 
-        _logger.LogInformation("Starting parallel Antigravity CLI grading for {Total} batches (MaxConcurrency={MaxConcurrency}).",
-            total, maxConcurrency);
+        _logger.LogInformation("Starting parallel Antigravity CLI grading for {Total} batches (MaxConcurrency={MaxConcurrency}, MaxRetries={MaxRetries}).",
+            total, maxConcurrency, maxAttempts - 1);
 
         var parallelOptions = new ParallelOptions
         {
@@ -103,57 +111,162 @@ public sealed class HybridAntigravityRunner : IAntigravityRunner
             var batchPrompt = BuildSingleBatchPrompt(projectRoot, batchId);
             var args = FormatCliArguments(projectRoot, batchId, batchPrompt);
             var effort = ResolveEffortForBatch(batchId);
+            var succeeded = false;
 
-            _logger.LogInformation("Invoking Antigravity CLI '{Cmd}' for batch '{BatchId}' (effort={Effort}).",
-                _settings.CliCommand, batchId, effort);
-
-            using var proc = new Process
+            Interlocked.Increment(ref active);
+            try
             {
-                StartInfo = new ProcessStartInfo
+                for (var attempt = 1; attempt <= maxAttempts; attempt++)
                 {
-                    FileName = _settings.CliCommand,
-                    Arguments = args,
-                    WorkingDirectory = projectRoot,
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true,
-                    UseShellExecute = false,
-                    CreateNoWindow = true
+                    token.ThrowIfCancellationRequested();
+                    var statusLabel = attempt == 1 ? "Running" : $"Retrying ({attempt}/{maxAttempts})";
+                    onProgress?.Invoke(new AntigravityBatchProgress(
+                        batchId, Volatile.Read(ref completed), Volatile.Read(ref active), total, Volatile.Read(ref failed), statusLabel));
+
+                    _logger.LogInformation("Invoking Antigravity CLI '{Cmd}' for batch '{BatchId}' (effort={Effort}, attempt={Attempt}/{MaxAttempts}).",
+                        _settings.CliCommand, batchId, effort, attempt, maxAttempts);
+
+                    using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(token);
+                    timeoutCts.CancelAfter(TimeSpan.FromMinutes(Math.Max(1, _settings.TimeoutMinutes)));
+
+                    try
+                    {
+                        var (exitCode, stdout, stderr) = await _runProcess(_settings.CliCommand, args, projectRoot, timeoutCts.Token);
+
+                        if (!string.IsNullOrWhiteSpace(stdout))
+                        {
+                            var snippet = stdout.Length > 400 ? stdout[..400] + "..." : stdout;
+                            _logger.LogInformation("Batch '{BatchId}' CLI stdout: {Stdout}", batchId, snippet);
+                        }
+
+                        if (!string.IsNullOrWhiteSpace(stderr))
+                        {
+                            _logger.LogWarning("Batch '{BatchId}' CLI stderr: {Stderr}", batchId, stderr);
+                        }
+
+                        if (exitCode != 0)
+                        {
+                            _logger.LogWarning("Batch '{BatchId}' exited with code {ExitCode} on attempt {Attempt}/{MaxAttempts}.",
+                                batchId, exitCode, attempt, maxAttempts);
+                            continue;
+                        }
+
+                        if (HasPendingAiEntries(projectRoot, batchId))
+                        {
+                            _logger.LogWarning("Batch '{BatchId}' still has pending AI entries after attempt {Attempt}/{MaxAttempts}.",
+                                batchId, attempt, maxAttempts);
+                            continue;
+                        }
+
+                        succeeded = true;
+                        break;
+                    }
+                    catch (OperationCanceledException) when (!token.IsCancellationRequested)
+                    {
+                        _logger.LogWarning("Batch '{BatchId}' timed out after {Minutes} minutes on attempt {Attempt}/{MaxAttempts}.",
+                            batchId, _settings.TimeoutMinutes, attempt, maxAttempts);
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        _logger.LogWarning(ex, "Batch '{BatchId}' failed on attempt {Attempt}/{MaxAttempts}.",
+                            batchId, attempt, maxAttempts);
+                    }
                 }
-            };
-
-            proc.Start();
-            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(token);
-            timeoutCts.CancelAfter(TimeSpan.FromMinutes(Math.Max(1, _settings.TimeoutMinutes)));
-
-            var stdoutTask = proc.StandardOutput.ReadToEndAsync(timeoutCts.Token);
-            var stderrTask = proc.StandardError.ReadToEndAsync(timeoutCts.Token);
-            await proc.WaitForExitAsync(timeoutCts.Token);
-
-            var stdout = (await stdoutTask).Trim();
-            var stderr = (await stderrTask).Trim();
-
-            if (!string.IsNullOrWhiteSpace(stdout))
+            }
+            finally
             {
-                var snippet = stdout.Length > 400 ? stdout[..400] + "..." : stdout;
-                _logger.LogInformation("Batch '{BatchId}' CLI stdout: {Stdout}", batchId, snippet);
+                Interlocked.Decrement(ref active);
             }
 
-            if (!string.IsNullOrWhiteSpace(stderr))
+            if (succeeded)
             {
-                _logger.LogWarning("Batch '{BatchId}' CLI stderr: {Stderr}", batchId, stderr);
+                var doneNow = Interlocked.Increment(ref completed);
+                _logger.LogInformation("Completed batch '{BatchId}' ({Done}/{Total}).", batchId, doneNow, total);
+                onProgress?.Invoke(new AntigravityBatchProgress(
+                    batchId, doneNow, Volatile.Read(ref active), total, Volatile.Read(ref failed), "Done"));
             }
-
-            if (proc.ExitCode != 0)
+            else
             {
-                throw new InvalidOperationException($"Antigravity CLI exited with code {proc.ExitCode} on batch '{batchId}': {stderr}");
+                var failNow = Interlocked.Increment(ref failed);
+                _logger.LogError("Batch '{BatchId}' failed after {MaxAttempts} attempt(s).", batchId, maxAttempts);
+                onProgress?.Invoke(new AntigravityBatchProgress(
+                    batchId, Volatile.Read(ref completed), Volatile.Read(ref active), total, failNow, "Failed"));
             }
-
-            var doneNow = Interlocked.Increment(ref completed);
-            _logger.LogInformation("Completed batch '{BatchId}' ({Done}/{Total}).", batchId, doneNow, total);
         });
 
-        _logger.LogInformation("Antigravity CLI finished {Count}/{Total} batches.", completed, total);
-        return new AntigravityRunResult(true, "Cli", null, $"Penilaian otomatis via Antigravity CLI selesai ({completed}/{total} batch, paralel x{maxConcurrency}).");
+        _logger.LogInformation("Antigravity CLI finished {Completed}/{Total} batches (failed={Failed}).", completed, total, failed);
+        var summary = failed == 0
+            ? $"Penilaian otomatis via Antigravity CLI selesai ({completed}/{total} batch, paralel x{maxConcurrency})."
+            : $"Penilaian otomatis selesai sebagian ({completed}/{total} berhasil, {failed} gagal setelah retry; paralel x{maxConcurrency}).";
+        return new AntigravityRunResult(true, "Cli", null, summary);
+    }
+
+    private static async Task<(int ExitCode, string Stdout, string Stderr)> RunProcessAsync(
+        string fileName,
+        string arguments,
+        string workingDirectory,
+        CancellationToken ct)
+    {
+        using var proc = new Process
+        {
+            StartInfo = new ProcessStartInfo
+            {
+                FileName = fileName,
+                Arguments = arguments,
+                WorkingDirectory = workingDirectory,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            }
+        };
+
+        proc.Start();
+        var stdoutTask = proc.StandardOutput.ReadToEndAsync(ct);
+        var stderrTask = proc.StandardError.ReadToEndAsync(ct);
+        await proc.WaitForExitAsync(ct);
+
+        var stdout = (await stdoutTask).Trim();
+        var stderr = (await stderrTask).Trim();
+        return (proc.ExitCode, stdout, stderr);
+    }
+
+    private static bool HasPendingAiEntries(string projectRoot, string batchId)
+    {
+        var draftPath = Path.Combine(projectRoot, "batches", batchId, "grades-draft.json");
+        if (!File.Exists(draftPath))
+        {
+            return false;
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllText(draftPath));
+            if (!doc.RootElement.TryGetProperty("entries", out var entries) || entries.ValueKind != JsonValueKind.Array)
+            {
+                return false;
+            }
+
+            foreach (var entry in entries.EnumerateArray())
+            {
+                var status = entry.TryGetProperty("workStatus", out var ws) ? ws.GetString() : null;
+                if (!string.Equals(status, "NeedsAiGrading", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                if (!entry.TryGetProperty("finalScore", out var fs) || fs.ValueKind == JsonValueKind.Null)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+        catch
+        {
+            return true;
+        }
     }
 
     private async Task<AntigravityRunResult> RunViaConversationApiAsync(
@@ -239,7 +352,7 @@ public sealed class HybridAntigravityRunner : IAntigravityRunner
         var batchDir = Path.Combine(projectRoot, "batches", batchId);
         return $"Langsung kerjakan tanpa bertanya. Fokus HANYA pada 1 batch di folder '{batchDir}'. "
              + $"1) Baca '{Path.Combine(batchDir, "batch-manifest.json")}', '{Path.Combine(batchDir, "soal", "intro.md")}', dan '{Path.Combine(batchDir, "grades-draft.json")}'. "
-             + $"2) Baca SEMUA file PDF di '{Path.Combine(batchDir, "submissions")}' untuk entry yang workStatus='NeedsAiGrading' dan finalScore=null. "
+             + $"2) Baca submission di '{Path.Combine(batchDir, "submissions")}' untuk entry yang workStatus='NeedsAiGrading' dan finalScore=null: prioritaskan membaca file .txt hasil ekstraksi jika tersedia (nama sama dengan .pdf), dan baca .pdf asli hanya jika .txt tidak ada atau dokumen berupa scan gambar. "
              + $"3) Terapkan aturan: {_settings.PromptInstructions} "
              + $"4) Tulis hasil penilaian langsung ke '{Path.Combine(batchDir, "grades-draft.json")}' (JSON valid, jangan ubah userId/sheetNpm/moodleNpm/studentName/sheetRow/targetCellA1/targetColumnIndex/matchStatus/workStatus). "
              + "5) Jawab singkat 'DONE' setelah file tersimpan.";

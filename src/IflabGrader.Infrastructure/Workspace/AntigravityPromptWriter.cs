@@ -20,7 +20,8 @@ public static class AntigravityPromptWriter
             3. Khusus batch `LaporanAkhir`, bandingkan logika, kode, query, dan struktur antar seluruh PDF dalam folder `submissions/` batch tersebut. Jika terindikasi plagiat atau logika identik, set `plagiarism_flag: true`, isi `plagiarism_peers` dengan NPM terkait, dan set `final_score: {grading.PlagiarismScore}`.
             4. Jika `is_late: true` dan bukan plagiat, hitung `final_score = max({grading.MinScoreAfterPenalty}, raw_score - {grading.LatePenaltyPoints})`.
             5. Jangan pernah mengubah field identitas (`userId`, `sheetNpm`, `moodleNpm`, `studentName`, `sheetRow`, `targetCellA1`, `targetColumnIndex`, `matchStatus`).
-            6. Tulis hasil penilaian langsung ke `grades-draft.json` dengan JSON valid dan feedback singkat yang jelas dalam bahasa Indonesia.
+            6. Jika file `.txt` hasil ekstraksi tersedia di `submissions/` atau `soal/` (nama sama dengan `.pdf`), baca `.txt` tersebut terlebih dahulu agar lebih cepat; baca `.pdf` asli hanya jika `.txt` tidak tersedia atau dokumen berupa gambar/scan.
+            7. Tulis hasil penilaian langsung ke `grades-draft.json` dengan JSON valid dan feedback singkat yang jelas dalam bahasa Indonesia.
             """;
     }
 

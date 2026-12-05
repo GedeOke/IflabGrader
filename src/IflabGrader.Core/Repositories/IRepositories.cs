@@ -60,3 +60,17 @@ public interface IAuditLogRepository
     Task<bool> IsAlreadyPushedAsync(int assignId, int userId, CancellationToken ct = default);
     Task AppendAsync(PushAuditEntry entry, CancellationToken ct = default);
 }
+
+public sealed record AntigravityRunResult(
+    bool ExecutedAutomatically,
+    string ModeUsed,
+    string? ConversationId,
+    string Message);
+
+public interface IAntigravityRunner
+{
+    Task<AntigravityRunResult> RunGradingAsync(
+        string projectRoot,
+        IReadOnlyList<string> batchIds,
+        CancellationToken ct = default);
+}

@@ -69,6 +69,7 @@ try
 
     services.AddSingleton<IGradingBatchRepository, GradingBatchRepository>();
     services.AddSingleton<IAuditLogRepository, AuditLogRepository>();
+    services.AddSingleton<IAntigravityRunner, HybridAntigravityRunner>();
 
     services.AddSingleton<ScanService>();
     services.AddSingleton<FetchService>();

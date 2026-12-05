@@ -50,6 +50,20 @@ public sealed class AntigravitySettings
     public string ProjectName { get; set; } = "IFLab-Grading-Workspace";
     public string WorkspaceRoot { get; set; } = "D:\\GradingWorkspace";
     public string PromptInstructions { get; set; } = string.Empty;
+    public string RunnerMode { get; set; } = "Auto";
+    public string CliCommand { get; set; } = "agy";
+    public string CliArgsTemplate { get; set; } = "-p \"{prompt}\"";
+    public string Model { get; set; } = "flash";
+    public string? ProjectId { get; set; }
+    public int PollIntervalSeconds { get; set; } = 5;
+    public int TimeoutMinutes { get; set; } = 15;
+    public AntigravityEndpoints Endpoints { get; set; } = new();
+}
+
+public sealed class AntigravityEndpoints
+{
+    public string CreateConversationPath { get; set; } = "/product.v1.ConversationService/CreateConversation";
+    public string GetConversationPath { get; set; } = "/product.v1.ConversationService/GetConversation";
 }
 
 public sealed class GradingSettings

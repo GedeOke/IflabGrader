@@ -19,18 +19,19 @@ public static class InteractiveMenu
 
             var choice = AnsiConsole.Prompt(
                 new SelectionPrompt<string>()
-                    .Title("Pilih tindakan (gunakan panah atas/bawah dan Enter):")
+                    .Title("Pilih menu proses (gunakan panah atas/bawah dan Enter):")
                     .HighlightStyle(new Style(Color.Cyan, decoration: Decoration.Bold))
                     .AddChoices(
-                        "1. Scan antrean penilaian (Moodle & Spreadsheet)",
-                        "2. Fetch PDF submission & buat batch Antigravity",
-                        "3. Review draft nilai hasil Antigravity",
-                        "4. Push nilai (Dry-Run / simulasi)",
-                        "5. Push nilai (Apply / kirim nyata ke Moodle & Sheet)",
-                        "6. Buka folder workspace Antigravity",
-                        "7. Keluar"));
+                        "1. AUTO (1-Klik: Scan -> Fetch -> Antigravity -> Review -> Push)",
+                        "2. Scan antrean penilaian (Moodle & Spreadsheet)",
+                        "3. Fetch PDF submission & buat batch Antigravity",
+                        "4. Review draft nilai hasil Antigravity",
+                        "5. Push nilai (Dry-Run / simulasi)",
+                        "6. Push nilai (Apply / kirim nyata ke Moodle & Sheet)",
+                        "7. Buka folder workspace Antigravity",
+                        "8. Keluar"));
 
-            if (choice.StartsWith("7.", StringComparison.Ordinal))
+            if (choice.StartsWith("8.", StringComparison.Ordinal))
             {
                 return 0;
             }
@@ -41,27 +42,34 @@ public static class InteractiveMenu
                 {
                     var courseId = AskOptionalInt("Filter Course ID (kosongkan untuk semua):");
                     var meeting = AskOptionalInt("Filter Pertemuan ke- (kosongkan untuk semua):");
-                    await Commands.ScanCommand.ExecuteAsync(services, courseId, meeting, ct);
+                    var allowMismatch = AnsiConsole.Confirm("Izinkan baris dengan warning NPM mismatch?", defaultValue: false);
+                    await Commands.AutoCommand.ExecuteAsync(services, courseId, meeting, allowMismatch, ct);
                 }
                 else if (choice.StartsWith("2.", StringComparison.Ordinal))
                 {
                     var courseId = AskOptionalInt("Filter Course ID (kosongkan untuk semua):");
                     var meeting = AskOptionalInt("Filter Pertemuan ke- (kosongkan untuk semua):");
-                    await Commands.FetchCommand.ExecuteAsync(services, courseId, meeting, ct);
+                    await Commands.ScanCommand.ExecuteAsync(services, courseId, meeting, ct);
                 }
                 else if (choice.StartsWith("3.", StringComparison.Ordinal))
                 {
-                    var batchId = AskOptionalString("Filter Batch ID (kosongkan untuk semua):");
-                    var allowMismatch = AnsiConsole.Confirm("Izinkan baris dengan warning NPM mismatch?", defaultValue: false);
-                    await Commands.ReviewCommand.ExecuteAsync(services, batchId, allowMismatch, ct);
+                    var courseId = AskOptionalInt("Filter Course ID (kosongkan untuk semua):");
+                    var meeting = AskOptionalInt("Filter Pertemuan ke- (kosongkan untuk semua):");
+                    await Commands.FetchCommand.ExecuteAsync(services, courseId, meeting, ct);
                 }
                 else if (choice.StartsWith("4.", StringComparison.Ordinal))
                 {
                     var batchId = AskOptionalString("Filter Batch ID (kosongkan untuk semua):");
                     var allowMismatch = AnsiConsole.Confirm("Izinkan baris dengan warning NPM mismatch?", defaultValue: false);
-                    await Commands.PushCommand.ExecuteAsync(services, new PushOptions(BatchId: batchId, Apply: false, AllowNpmMismatch: allowMismatch), ct);
+                    await Commands.ReviewCommand.ExecuteAsync(services, batchId, allowMismatch, ct);
                 }
                 else if (choice.StartsWith("5.", StringComparison.Ordinal))
+                {
+                    var batchId = AskOptionalString("Filter Batch ID (kosongkan untuk semua):");
+                    var allowMismatch = AnsiConsole.Confirm("Izinkan baris dengan warning NPM mismatch?", defaultValue: false);
+                    await Commands.PushCommand.ExecuteAsync(services, new PushOptions(BatchId: batchId, Apply: false, AllowNpmMismatch: allowMismatch), ct);
+                }
+                else if (choice.StartsWith("6.", StringComparison.Ordinal))
                 {
                     var batchId = AskOptionalString("Filter Batch ID (kosongkan untuk semua):");
                     var allowMismatch = AnsiConsole.Confirm("Izinkan baris dengan warning NPM mismatch?", defaultValue: false);
@@ -75,7 +83,7 @@ public static class InteractiveMenu
                         await Commands.PushCommand.ExecuteAsync(services, new PushOptions(BatchId: batchId, Apply: true, AllowNpmMismatch: allowMismatch), ct);
                     }
                 }
-                else if (choice.StartsWith("6.", StringComparison.Ordinal))
+                else if (choice.StartsWith("7.", StringComparison.Ordinal))
                 {
                     Directory.CreateDirectory(workspacePath);
                     Process.Start(new ProcessStartInfo

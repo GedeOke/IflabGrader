@@ -83,6 +83,7 @@ try
     }
 
     var root = new RootCommand("IFLab Grader CLI untuk automasi penilaian Moodle dan sinkronisasi Google Sheets dengan Antigravity.");
+    root.Subcommands.Add(AutoCommand.Build(provider));
     root.Subcommands.Add(ScanCommand.Build(provider));
     root.Subcommands.Add(FetchCommand.Build(provider));
     root.Subcommands.Add(ReviewCommand.Build(provider));

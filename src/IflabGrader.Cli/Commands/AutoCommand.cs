@@ -1,0 +1,146 @@
+using System.CommandLine;
+using IflabGrader.Application.Services;
+using IflabGrader.Core.Config;
+using IflabGrader.Core.Domain;
+using Microsoft.Extensions.DependencyInjection;
+using Spectre.Console;
+
+namespace IflabGrader.Cli.Commands;
+
+public static class AutoCommand
+{
+    public static Command Build(IServiceProvider services)
+    {
+        var courseOpt = new Option<int?>("--course") { Description = "Filter berdasarkan course ID Moodle." };
+        var meetingOpt = new Option<int?>("--meeting") { Description = "Filter berdasarkan nomor pertemuan." };
+        var allowMismatchOpt = new Option<bool>("--allow-npm-mismatch") { Description = "Izinkan baris dengan warning mismatch NPM." };
+
+        var cmd = new Command("auto", "Pipeline 1-klik: Scan -> Fetch -> Tunggu Antigravity -> Review -> Push.");
+        cmd.Options.Add(courseOpt);
+        cmd.Options.Add(meetingOpt);
+        cmd.Options.Add(allowMismatchOpt);
+
+        cmd.SetAction(async (parseResult, ct) =>
+            await ExecuteAsync(
+                services,
+                parseResult.GetValue(courseOpt),
+                parseResult.GetValue(meetingOpt),
+                parseResult.GetValue(allowMismatchOpt),
+                ct));
+
+        return cmd;
+    }
+
+    public static async Task<int> ExecuteAsync(
+        IServiceProvider services,
+        int? courseId,
+        int? meeting,
+        bool allowMismatch,
+        CancellationToken ct)
+    {
+        var settings = services.GetRequiredService<AppSettings>();
+        var fetchSvc = services.GetRequiredService<FetchService>();
+        var reviewSvc = services.GetRequiredService<ReviewService>();
+
+        ConsoleUi.RenderHeader("auto", settings.Assistant.Name, $"Pipeline 1-Klik | Project: {settings.Antigravity.ProjectName}");
+
+        // 1. Scan + Fetch
+        FetchReport fetchReport = null!;
+        await AnsiConsole.Status()
+            .Spinner(Spinner.Known.Line)
+            .StartAsync("Tahap 1/4: Scan Moodle & Spreadsheet lalu unduh PDF submission...", async _ =>
+            {
+                fetchReport = await fetchSvc.FetchAsync(courseId, meeting, ct);
+            });
+
+        ConsoleUi.RenderWarnings(fetchReport.Warnings);
+
+        if (fetchReport.Batches.Count == 0)
+        {
+            ConsoleUi.RenderEmptyState(
+                "Semua tugas pada range asisten sudah dinilai atau belum melewati deadline.",
+                "Tidak ada tindakan lanjutan yang dibutuhkan.");
+            return 0;
+        }
+
+        AnsiConsole.MarkupLine($"[green]Tahap 1 selesai:[/] {fetchReport.Batches.Count} batch disiapkan di [cyan]{Markup.Escape(fetchReport.AntigravityProjectPath)}[/]");
+        AnsiConsole.WriteLine();
+
+        // 2. Wait for Antigravity grading if any NeedsAiGrading still has null FinalScore
+        var batchIds = fetchReport.Batches.Select(b => b.BatchId).ToList();
+        while (!ct.IsCancellationRequested)
+        {
+            var pendingAiCount = 0;
+            foreach (var bid in batchIds)
+            {
+                var reviewed = await reviewSvc.ReviewAsync(bid, allowMismatch, ct);
+                pendingAiCount += reviewed.SelectMany(r => r.Draft.Entries)
+                    .Count(e => e.WorkStatus == StudentWorkStatus.NeedsAiGrading && !e.FinalScore.HasValue);
+            }
+
+            if (pendingAiCount == 0)
+            {
+                break;
+            }
+
+            var panel = new Panel(
+                $"Masih ada [cyan bold]{pendingAiCount}[/] submission PDF yang menunggu penilaian AI di Antigravity.\n" +
+                $"1. Buka folder project: [cyan]{Markup.Escape(fetchReport.AntigravityProjectPath)}[/]\n" +
+                $"2. Jalankan penilaian di Antigravity sesuai [cyan]GRADING_PROMPT.md[/].\n" +
+                "3. Setelah selesai, tekan [cyan]Enter[/] di sini untuk lanjut Review & Push (atau ketik [yellow]q[/] lalu Enter untuk berhenti).")
+            {
+                Header = new PanelHeader(" Tahap 2/4: Menunggu Penilaian Antigravity "),
+                Border = BoxBorder.Rounded,
+                BorderStyle = new Style(Color.Cyan)
+            };
+            AnsiConsole.Write(panel);
+
+            var input = (Console.ReadLine() ?? string.Empty).Trim();
+            if (input.Equals("q", StringComparison.OrdinalIgnoreCase))
+            {
+                AnsiConsole.MarkupLine("[yellow]Pipeline dijeda. Jalankan menu Review / Push kapan saja setelah Antigravity selesai.[/]");
+                return 0;
+            }
+        }
+
+        // 3. Review & Validation
+        AnsiConsole.MarkupLine("[cyan bold]Tahap 3/4: Review & Validasi Draft Nilai[/]");
+        var reviewExit = 0;
+        foreach (var bid in batchIds)
+        {
+            var code = await ReviewCommand.ExecuteAsync(services, bid, allowMismatch, ct);
+            if (code != 0) reviewExit = code;
+        }
+
+        if (reviewExit != 0)
+        {
+            ConsoleUi.RenderErrorState(
+                "Pipeline Dihentikan di Tahap Validasi",
+                "Ada temuan validasi yang memblokir push (mis. NPM mismatch belum dikonfirmasi atau skor di luar batas).",
+                "Perbaiki grades-draft.json atau jalankan ulang dengan opsi izinkan NPM mismatch.");
+            return 1;
+        }
+
+        // 4. Push Dry-Run -> Confirm -> Apply
+        AnsiConsole.MarkupLine("[cyan bold]Tahap 4/4: Simulasi Push (Dry-Run)[/]");
+        foreach (var bid in batchIds)
+        {
+            await PushCommand.ExecuteAsync(services, new PushOptions(BatchId: bid, Apply: false, AllowNpmMismatch: allowMismatch), ct);
+        }
+
+        var proceed = AnsiConsole.Confirm("[yellow]Kirim semua nilai di atas secara nyata ke Moodle dan Spreadsheet sekarang?[/]", defaultValue: false);
+        if (!proceed)
+        {
+            AnsiConsole.MarkupLine("[grey]Push nyata dibatalkan. Tidak ada data yang diubah.[/]");
+            return 0;
+        }
+
+        foreach (var bid in batchIds)
+        {
+            await PushCommand.ExecuteAsync(services, new PushOptions(BatchId: bid, Apply: true, AllowNpmMismatch: allowMismatch), ct);
+        }
+
+        AnsiConsole.MarkupLine("[green bold]Auto pipeline selesai: semua nilai berhasil dikirim ke Moodle dan Spreadsheet.[/]");
+        return 0;
+    }
+}

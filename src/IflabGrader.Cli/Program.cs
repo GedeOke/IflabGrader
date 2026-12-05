@@ -77,6 +77,11 @@ try
 
     await using var provider = services.BuildServiceProvider();
 
+    if (args.Length == 0)
+    {
+        return await InteractiveMenu.RunAsync(provider);
+    }
+
     var root = new RootCommand("IFLab Grader CLI untuk automasi penilaian Moodle dan sinkronisasi Google Sheets dengan Antigravity.");
     root.Subcommands.Add(ScanCommand.Build(provider));
     root.Subcommands.Add(FetchCommand.Build(provider));

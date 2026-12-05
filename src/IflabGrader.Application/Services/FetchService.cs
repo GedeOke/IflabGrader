@@ -132,7 +132,10 @@ public sealed class FetchService
                          !string.IsNullOrWhiteSpace(st.GradingTable?.ExistingGradeRaw) &&
                          decimal.TryParse(st.GradingTable.ExistingGradeRaw.Replace(',', '.'), CultureInfo.InvariantCulture, out var existingNum))
                 {
-                    draftEntry.FinalScore = (int)Math.Round(existingNum);
+                    var normalized = existingNum > _settings.Grading.MaxScore && existingNum <= 100m
+                        ? existingNum / 10m
+                        : existingNum;
+                    draftEntry.FinalScore = Math.Clamp((int)Math.Round(normalized), _settings.Grading.NonSubmissionScore, _settings.Grading.MaxScore);
                     draftEntry.Reason = "Sinkronisasi nilai dari Moodle ke spreadsheet.";
                 }
 

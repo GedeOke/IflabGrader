@@ -83,4 +83,27 @@ public sealed class AntigravityRunnerTests
         Assert.False(res.ExecutedAutomatically);
         Assert.Equal("Manual", res.ModeUsed);
     }
+
+    [Fact]
+    public void FormatCliArguments_UsesLowEffortForActivityAndMediumEffortForLaporanAkhir()
+    {
+        using var http = new HttpClient();
+        var runner = new HybridAntigravityRunner(
+            new AntigravitySettings
+            {
+                Model = "flash",
+                ActivityEffort = "low",
+                LaporanAkhirEffort = "medium"
+            },
+            http,
+            NullLogger<HybridAntigravityRunner>.Instance);
+
+        var actArgs = runner.FormatCliArguments("D:\\Proj", "830_3IA20_P1_K", "Grade now");
+        var laArgs = runner.FormatCliArguments("D:\\Proj", "830_3IA20_P1_LA", "Grade now");
+
+        Assert.Contains("--disable-slash-commands", actArgs);
+        Assert.Contains("--model flash", actArgs);
+        Assert.Contains("--effort low", actArgs);
+        Assert.Contains("--effort medium", laArgs);
+    }
 }

@@ -75,11 +75,24 @@ public static class AutoCommand
         if (pendingBeforeAuto > 0)
         {
             AntigravityRunResult runResult = null!;
+            var statusLock = new object();
             await AnsiConsole.Status()
                 .Spinner(Spinner.Known.Line)
-                .StartAsync($"Tahap 2/4: Menilai otomatis {pendingBatchIds.Count} batch ({pendingBeforeAuto} PDF) via Antigravity...", async _ =>
+                .StartAsync($"Tahap 2/4: Menilai otomatis {pendingBatchIds.Count} batch ({pendingBeforeAuto} PDF) via Antigravity...", async ctx =>
                 {
-                    runResult = await agyRunner.RunGradingAsync(fetchReport.AntigravityProjectPath, pendingBatchIds, ct);
+                    runResult = await agyRunner.RunGradingAsync(
+                        fetchReport.AntigravityProjectPath,
+                        pendingBatchIds,
+                        ct,
+                        progress =>
+                        {
+                            lock (statusLock)
+                            {
+                                var failPart = progress.FailedCount > 0 ? $" | Gagal: {progress.FailedCount}" : string.Empty;
+                                ctx.Status(
+                                    $"Tahap 2/4: Selesai {progress.CompletedCount}/{progress.TotalCount} batch | Aktif: {progress.ActiveCount}{failPart} | {Markup.Escape(progress.BatchId)} ({Markup.Escape(progress.Status)})");
+                            }
+                        });
                 });
 
             if (runResult.ExecutedAutomatically)

@@ -57,6 +57,7 @@ public sealed class AntigravitySettings
     public string ActivityEffort { get; set; } = "low";
     public string LaporanAkhirEffort { get; set; } = "medium";
     public int MaxConcurrency { get; set; } = 3;
+    public int MaxRetries { get; set; } = 1;
     public string? ProjectId { get; set; }
     public int PollIntervalSeconds { get; set; } = 5;
     public int TimeoutMinutes { get; set; } = 15;

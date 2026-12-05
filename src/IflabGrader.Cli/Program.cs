@@ -75,6 +75,7 @@ try
     services.AddSingleton<FetchService>();
     services.AddSingleton<ReviewService>();
     services.AddSingleton<PushService>();
+    services.AddSingleton<CleanService>();
 
     await using var provider = services.BuildServiceProvider();
 
@@ -89,6 +90,7 @@ try
     root.Subcommands.Add(FetchCommand.Build(provider));
     root.Subcommands.Add(ReviewCommand.Build(provider));
     root.Subcommands.Add(PushCommand.Build(provider));
+    root.Subcommands.Add(CleanCommand.Build(provider));
 
     return await root.Parse(args).InvokeAsync();
 }

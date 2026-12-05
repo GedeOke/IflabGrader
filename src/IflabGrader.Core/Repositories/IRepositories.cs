@@ -53,6 +53,7 @@ public interface IGradingBatchRepository
     Task<IReadOnlyList<string>> ListBatchIdsAsync(CancellationToken ct = default);
     Task<BatchManifest> LoadBatchManifestAsync(string batchId, CancellationToken ct = default);
     Task<GradeDraftFile> LoadGradeDraftAsync(string batchId, CancellationToken ct = default);
+    Task<string> ArchiveBatchAsync(string batchId, CancellationToken ct = default);
 }
 
 public interface IAuditLogRepository
@@ -60,6 +61,14 @@ public interface IAuditLogRepository
     Task<bool> IsAlreadyPushedAsync(int assignId, int userId, CancellationToken ct = default);
     Task AppendAsync(PushAuditEntry entry, CancellationToken ct = default);
 }
+
+public sealed record AntigravityBatchProgress(
+    string BatchId,
+    int CompletedCount,
+    int ActiveCount,
+    int TotalCount,
+    int FailedCount,
+    string Status);
 
 public sealed record AntigravityRunResult(
     bool ExecutedAutomatically,
@@ -72,5 +81,6 @@ public interface IAntigravityRunner
     Task<AntigravityRunResult> RunGradingAsync(
         string projectRoot,
         IReadOnlyList<string> batchIds,
-        CancellationToken ct = default);
+        CancellationToken ct = default,
+        Action<AntigravityBatchProgress>? onProgress = null);
 }

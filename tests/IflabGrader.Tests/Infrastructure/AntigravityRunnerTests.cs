@@ -1,6 +1,8 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Text;
 using IflabGrader.Core.Config;
+using IflabGrader.Core.Repositories;
 using IflabGrader.Infrastructure.Workspace;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -105,5 +107,102 @@ public sealed class AntigravityRunnerTests
         Assert.Contains("--model flash", actArgs);
         Assert.Contains("--effort low", actArgs);
         Assert.Contains("--effort medium", laArgs);
+    }
+
+    [Fact]
+    public async Task CliRunner_RetriesFailedBatchOnceAndReportsLiveProgress()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), "iflab_runner_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempRoot);
+        try
+        {
+            var attempts = new ConcurrentDictionary<string, int>();
+            var progressEvents = new ConcurrentBag<AntigravityBatchProgress>();
+
+            using var http = new HttpClient();
+            var runner = new HybridAntigravityRunner(
+                new AntigravitySettings
+                {
+                    RunnerMode = "Cli",
+                    CliCommand = "agy",
+                    MaxConcurrency = 2,
+                    MaxRetries = 1
+                },
+                http,
+                NullLogger<HybridAntigravityRunner>.Instance,
+                cliExists: _ => true,
+                runProcess: (_, args, _, _) =>
+                {
+                    var batchId = args.Contains("B1_K") ? "B1_K" : "B2_LA";
+                    var attempt = attempts.AddOrUpdate(batchId, 1, (_, prev) => prev + 1);
+                    if (batchId == "B1_K" && attempt == 1)
+                    {
+                        return Task.FromResult((1, string.Empty, "transient error"));
+                    }
+
+                    return Task.FromResult((0, "DONE", string.Empty));
+                });
+
+            var res = await runner.RunGradingAsync(tempRoot, ["B1_K", "B2_LA"], CancellationToken.None, p => progressEvents.Add(p));
+
+            Assert.True(res.ExecutedAutomatically);
+            Assert.Equal("Cli", res.ModeUsed);
+            Assert.Equal(2, attempts["B1_K"]);
+            Assert.Equal(1, attempts["B2_LA"]);
+            Assert.Contains(progressEvents, p => p.BatchId == "B1_K" && p.Status.StartsWith("Retrying"));
+            Assert.Contains(progressEvents, p => p.BatchId == "B1_K" && p.Status == "Done");
+            Assert.Contains(progressEvents, p => p.BatchId == "B2_LA" && p.Status == "Done");
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task CliRunner_RetriesWhenDraftStillHasPendingAiEntries()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), "iflab_pending_" + Guid.NewGuid().ToString("N"));
+        var batchDir = Path.Combine(tempRoot, "batches", "B1_K");
+        Directory.CreateDirectory(batchDir);
+        var draftPath = Path.Combine(batchDir, "grades-draft.json");
+        await File.WriteAllTextAsync(draftPath, """{"batchId":"B1_K","entries":[{"workStatus":"NeedsAiGrading","finalScore":null}]}""");
+
+        try
+        {
+            var callCount = 0;
+            using var http = new HttpClient();
+            var runner = new HybridAntigravityRunner(
+                new AntigravitySettings
+                {
+                    RunnerMode = "Cli",
+                    CliCommand = "agy",
+                    MaxConcurrency = 1,
+                    MaxRetries = 1
+                },
+                http,
+                NullLogger<HybridAntigravityRunner>.Instance,
+                cliExists: _ => true,
+                runProcess: async (_, _, _, _) =>
+                {
+                    var n = Interlocked.Increment(ref callCount);
+                    if (n == 2)
+                    {
+                        await File.WriteAllTextAsync(draftPath, """{"batchId":"B1_K","entries":[{"workStatus":"NeedsAiGrading","finalScore":8}]}""");
+                    }
+
+                    return (0, "DONE", string.Empty);
+                });
+
+            var res = await runner.RunGradingAsync(tempRoot, ["B1_K"]);
+
+            Assert.True(res.ExecutedAutomatically);
+            Assert.Equal(2, callCount);
+            Assert.Contains("1/1", res.Message);
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true);
+        }
     }
 }

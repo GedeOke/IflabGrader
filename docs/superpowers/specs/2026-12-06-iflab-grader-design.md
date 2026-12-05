@@ -3,7 +3,7 @@
 **Date:** 2026-12-06  
 **Project Folder:** `d:\Coding\REA\IflabGrader`  
 **Repository:** `GedeOke/IflabGrader` (private)  
-**Runtime:** .NET 9 (`9.0.311`)  
+**Runtime:** .NET 10 (`net10.0`)  
 **Target Portal:** `https://praktikum-iflab.gunadarma.ac.id` (Moodle 4.x)  
 **Target Spreadsheets:** Google Sheets (native) & Google Drive-hosted `.xlsx`
 
@@ -13,7 +13,7 @@
 
 Teaching assistants at IFLab Gunadarma grade weekly **Activity (`K`)** and **Laporan Akhir (`LA`)** PDF submissions for assigned subsets of students across multiple classes and courses each semester. Manually downloading PDFs, cross-checking for copied logic across students, entering grades in Moodle, and mirroring those grades into shared Google Sheets (with shifted `LA` columns) is slow and error-prone.
 
-This project builds a modern **.NET 9 CLI (`iflab-grader`)** paired with a **local Antigravity grading workspace**:
+This project builds a modern **.NET 10 CLI (`iflab-grader`)** paired with a **local Antigravity grading workspace**:
 - The CLI handles all deterministic I/O using a clean **Repository Pattern**: Moodle authentication, smart auto-detection across changing semesters/classes/courses, Google Sheets & Drive `.xlsx` reading/writing, student range filtering by assistant name, PDF downloading, late-submission & non-submission handling, and safe idempotent grade pushing.
 - **Antigravity** (using the user's existing Gemini AI Pro subscription, with zero extra API billing) performs objective 1–10 grading and strict cross-student plagiarism detection inside a CLI-generated local project folder containing auto-generated grading rules and prompts.
 
@@ -35,7 +35,7 @@ This project builds a modern **.NET 9 CLI (`iflab-grader`)** paired with a **loc
     - `LA` for the final meeting `N` wraps around to column `LA` of `PERTEMUAN 1`, where `N` is verified from Moodle (the last meeting section before the `Ujian` section, e.g., `4`, with optional `TotalMeetingsOverride` in config).
   - **Incremental / idempotent polling**: Check periodically per meeting; if `LA` or `K` is still ungraded, include it; if already graded, skip it.
 - **Dual-sink synchronization**: Push approved grades to Moodle (`mod_assign_submit_grading_form`) and then to the corresponding Google Sheet / Drive `.xlsx` cell, with `--dry-run` enabled by default.
-- **Zero-friction Antigravity grading**: Generate a ready-to-open local project workspace with `.agent/rules/iflab-grading.md`, `GRADING_PROMPT.md`, `batch-manifest.json`, `soal/`, downloaded PDFs, and `grades-draft.json` template.
+- **Zero-friction Antigravity grading**: Generate a ready-to-open local project workspace (named via `Antigravity.ProjectName` in `appsettings.json`) with `.agent/rules/iflab-grading.md`, `GRADING_PROMPT.md` (rendered from `Antigravity.PromptInstructions` in `appsettings.json`), `batch-manifest.json`, `soal/`, downloaded PDFs, and `grades-draft.json` template.
 - **Structured NLog observability**:
   - Detailed, non-spammy process logs (`logs/app-${shortdate}.log`) for every command/step/decision.
   - Dedicated **as-is** API request & response log (`logs/api-${shortdate}.log`) capturing exact HTTP method, URL, status code, elapsed ms, raw request body, and raw response body for every Moodle & Google API call via a delegating HTTP handler.
@@ -114,7 +114,7 @@ IflabGrader.sln
 │   └── plans/2026-12-06-iflab-grader-plan.md
 ├── src/
 │   ├── IflabGrader.Core/
-│   │   ├── Config/            # AppSettings, MoodleSettings, MoodleEndpoints, GoogleSettings, GoogleEndpoints, GradingSettings, SpreadsheetEntry
+│   │   ├── Config/            # AppSettings, MoodleSettings, MoodleEndpoints, GoogleSettings, GoogleEndpoints, AntigravitySettings, GradingSettings, SpreadsheetEntry
 │   │   ├── Domain/            # CourseInfo, AssignmentInfo, ParticipantInfo, StudentSheetRow, GradingBatch, GradeDraft, PushAuditEntry, MatchStatus
 │   │   ├── Repositories/      # Interfaces: IMoodleCourseRepository, IMoodleAssignmentRepository, IMoodleGradingRepository, ISpreadsheetRepository, IGradingBatchRepository, IAuditLogRepository
 │   │   └── Rules/             # ModuleClassifier, FinalMeetingDetector, CyclicLaShiftRule, LatePenaltyCalculator, DualKeyStudentMatcher, SmartCourseMatcher
@@ -174,8 +174,12 @@ IflabGrader.sln
       "DriveApiBaseUrl": "https://www.googleapis.com/drive/v3/"
     }
   },
-  "Grading": {
+  "Antigravity": {
+    "ProjectName": "IFLab-Grading-Workspace",
     "WorkspaceRoot": "D:\\GradingWorkspace",
+    "PromptInstructions": "Nilai setiap submission PDF secara objektif pada skala 1-10 berdasarkan soal dan materi. Khusus Laporan Akhir (LA), periksa ketat kesamaan logika/kode/query antar mahasiswa dalam batch ini: jika terindikasi plagiat atau logika identik, beri nilai 1 dan catat NPM pasangan plagiat di plagiarism_peers. Untuk pengumpulan terlambat (is_late=true), kurangi nilai sesuai late_penalty_points dengan batas bawah min_score_after_penalty. Tulis hasil ke grades-draft.json tanpa mengubah userid, npm, atau sheet_row."
+  },
+  "Grading": {
     "MinScore": 1,
     "MaxScore": 10,
     "NonSubmissionScore": 0,

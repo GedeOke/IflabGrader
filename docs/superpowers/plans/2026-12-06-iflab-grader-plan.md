@@ -2,18 +2,18 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Build a modern .NET 9 CLI (`iflab-grader`) using the Repository Pattern, NLog (with as-is API request/response logging), and a local Antigravity workspace generator to automate IFLab Moodle grading and Google Sheets/Drive `.xlsx` synchronization.
+**Goal:** Build a modern .NET 10 CLI (`iflab-grader`) using the Repository Pattern, NLog (with as-is API request/response logging), and a local Antigravity workspace generator to automate IFLab Moodle grading and Google Sheets/Drive `.xlsx` synchronization.
 
-**Architecture:** Clean 4-project .NET 9 solution (`Core`, `Infrastructure`, `Application`, `Cli`) plus `Tests`. `Core` holds config models, domain entities, pure grading/matching rules, and repository interfaces; `Infrastructure` implements Moodle AJAX/HTML repositories, dual Google Sheets/Drive `.xlsx` spreadsheet repository, NLog `ApiLoggingDelegatingHandler`, and Antigravity workspace/audit repositories; `Application` orchestrates `scan`, `fetch`, `review`, and `push`; `Cli` wires `System.CommandLine`, `Spectre.Console`, `NLog`, and `appsettings.json`.
+**Architecture:** Clean 4-project .NET 10 solution (`Core`, `Infrastructure`, `Application`, `Cli`) plus `Tests`. `Core` holds config models, domain entities, pure grading/matching rules, and repository interfaces; `Infrastructure` implements Moodle AJAX/HTML repositories, dual Google Sheets/Drive `.xlsx` spreadsheet repository, NLog `ApiLoggingDelegatingHandler`, and Antigravity workspace/audit repositories; `Application` orchestrates `scan`, `fetch`, `review`, and `push`; `Cli` wires `System.CommandLine`, `Spectre.Console`, `NLog`, and `appsettings.json`.
 
-**Tech Stack:** .NET 9 (`9.0.311`), `System.CommandLine`, `Spectre.Console`, `NLog.Extensions.Logging`, `AngleSharp`, `Google.Apis.Sheets.v4`, `Google.Apis.Drive.v3`, `ClosedXML`, `xUnit`.
+**Tech Stack:** .NET 10 (`net10.0`), `System.CommandLine`, `Spectre.Console`, `NLog.Extensions.Logging`, `AngleSharp`, `Google.Apis.Sheets.v4`, `Google.Apis.Drive.v3`, `ClosedXML`, `xUnit`.
 
 **Spec:** `docs/superpowers/specs/2026-12-06-iflab-grader-design.md`
 
 ## Global Constraints
 
-- Target runtime: `.NET 9` (`net9.0`).
-- Zero hardcoded API URLs or endpoint paths in C# code; all base URLs and paths come from `appsettings.json`.
+- Target runtime: `.NET 10` (`net10.0`).
+- Zero hardcoded API URLs or endpoint paths in C# code; all base URLs, paths, Antigravity project name, and grading prompt instructions come from `appsettings.json`.
 - Score scale in BOTH Moodle and Google Sheets is always `1–10` (`0` for non-submitters after `duedate`, `1` for LA plagiarism); never multiply by 10 even when Moodle `max_grade=100`.
 - `push` defaults to `--dry-run`; real mutations require explicit `--apply`.
 - `push` NEVER modifies identity columns (`NPM`, `NAMA`, `ASISTEN`, `KELAS`) in spreadsheets.
@@ -45,17 +45,17 @@
 - Test: `tests/IflabGrader.Tests/Config/AppSettingsTests.cs`
 
 **Interfaces:**
-- Produces: `AppSettings`, `MoodleSettings`, `MoodleEndpoints`, `AssistantSettings`, `GoogleSettings`, `GoogleEndpoints`, `GradingSettings`, `SpreadsheetEntry` (all bound cleanly via `Microsoft.Extensions.Configuration`).
+- Produces: `AppSettings`, `MoodleSettings`, `MoodleEndpoints`, `AssistantSettings`, `GoogleSettings`, `GoogleEndpoints`, `AntigravitySettings` (`ProjectName`, `WorkspaceRoot`, `PromptInstructions`), `GradingSettings`, `SpreadsheetEntry` (all bound cleanly via `Microsoft.Extensions.Configuration`).
 
 - [ ] **Step 1: Commit docs on `main` and create branch `feature/iflab-grader-cli`**
   Run: `git add .gitignore docs/ && git commit -m "[Add]::initial project docs, design spec, and implementation plan" && git checkout -b feature/iflab-grader-cli`
   Expected: On branch `feature/iflab-grader-cli`.
 
-- [ ] **Step 2: Scaffold .NET 9 solution, 4 `src/` projects, and `tests/IflabGrader.Tests` with NuGet packages**
+- [ ] **Step 2: Scaffold .NET 10 solution, 4 `src/` projects, and `tests/IflabGrader.Tests` with NuGet packages**
   Install packages: `Microsoft.Extensions.Hosting`, `Microsoft.Extensions.Configuration.Json`, `Microsoft.Extensions.Configuration.EnvironmentVariables`, `NLog.Extensions.Logging`, `System.CommandLine`, `Spectre.Console`, `AngleSharp`, `Google.Apis.Sheets.v4`, `Google.Apis.Drive.v3`, `ClosedXML`, `xunit`, `xunit.runner.visualstudio`, `Microsoft.NET.Test.Sdk`.
 
 - [ ] **Step 3: Write failing config binding test in `tests/IflabGrader.Tests/Config/AppSettingsTests.cs`**
-  Assert `appsettings.example.json` binds into `AppSettings` with non-empty `Moodle.BaseUrl`, `Moodle.Endpoints.LoginPath == "/login/index.php"`, `Moodle.Endpoints.AjaxServicePath == "/lib/ajax/service.php"`, `Google.Endpoints.SheetsApiBaseUrl`, `Grading.LatePenaltyPoints == 1`, `Grading.MaxScore == 10`, and `Spreadsheets.Count >= 1`.
+  Assert `appsettings.example.json` binds into `AppSettings` with non-empty `Moodle.BaseUrl`, `Moodle.Endpoints.LoginPath == "/login/index.php"`, `Moodle.Endpoints.AjaxServicePath == "/lib/ajax/service.php"`, `Google.Endpoints.SheetsApiBaseUrl`, `Antigravity.ProjectName`, `Antigravity.PromptInstructions`, `Grading.LatePenaltyPoints == 1`, `Grading.MaxScore == 10`, and `Spreadsheets.Count >= 1`.
 
 - [ ] **Step 4: Run test to verify failure**
   Run: `dotnet test --filter AppSettingsTests`
@@ -209,9 +209,9 @@
 - Test: `tests/IflabGrader.Tests/Infrastructure/WorkspaceRepositoriesTests.cs`
 
 **Interfaces:**
-- Consumes: `GradingSettings`, `IGradingBatchRepository`, `IAuditLogRepository`.
+- Consumes: `AntigravitySettings`, `GradingSettings`, `IGradingBatchRepository`, `IAuditLogRepository`.
 - Produces:
-  - Generates `<WorkspaceRoot>/.agent/rules/iflab-grading.md` and `<WorkspaceRoot>/GRADING_PROMPT.md` with exact 1–10 objective rubric, strict LA cross-student plagiarism -> score `1`, `LatePenaltyPoints`, and `grades-draft.json` schema.
+  - Generates `<WorkspaceRoot>/<ProjectName>/.agent/rules/iflab-grading.md` and `<WorkspaceRoot>/<ProjectName>/GRADING_PROMPT.md` rendered from `AntigravitySettings.PromptInstructions` + `GradingSettings` (`LatePenaltyPoints`, `PlagiarismScore`, `MinScoreAfterPenalty`, and `grades-draft.json` schema).
   - `GradeDraftValidator.Validate(BatchManifest manifest, GradeDraftFile draft, GradingSettings settings, bool allowNpmMismatch) -> ValidationResult`.
   - `AuditLogRepository` appending & querying `push-log.jsonl`.
 

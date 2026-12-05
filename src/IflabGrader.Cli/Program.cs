@@ -15,7 +15,7 @@ using Microsoft.Extensions.Logging;
 using NLog;
 using NLog.Extensions.Logging;
 
-LogManager.Setup().LoadConfigurationFromFile("nlog.config", optional: true);
+LogManager.Setup().LoadConfigurationFromFile(Path.Combine(AppContext.BaseDirectory, "nlog.config"), optional: true);
 var bootstrapLogger = LogManager.GetCurrentClassLogger();
 
 try

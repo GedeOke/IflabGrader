@@ -1,0 +1,24 @@
+# .NET build artifacts
+bin/
+obj/
+*.user
+*.suo
+*.cache
+.vs/
+TestResults/
+
+# Secrets & local runtime config
+appsettings.json
+appsettings.*.json
+!appsettings.example.json
+secrets/
+*.token
+*.secret
+
+# NLog outputs (contains raw API request/response payloads)
+logs/
+*.log
+
+# Local grading workspace (if placed inside repo)
+grading-workspace/
+push-log.jsonl

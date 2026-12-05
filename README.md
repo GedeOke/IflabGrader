@@ -11,14 +11,18 @@ Asisten praktikum harus memeriksa puluhan PDF Activity (`K`) dan Laporan Akhir (
 - **Adapter spreadsheet ganda**: mendeteksi otomatis `mimeType` Google Drive untuk membaca dan menulis baik native Google Sheets (Sheets API v4) maupun file `.xlsx` yang di-host di Google Drive (Drive API v3 + ClosedXML) tanpa merusak formatting dan kolom identitas.
 - **Deteksi otomatis lintas semester**: mencocokkan judul file Drive, nama tab, dan kelas ke course Moodle aktif, mengenali variasi nama modul (`Activity`, `ACT`, `Keaktifan`, `Laporan Akhir`, `LA`), serta mendeteksi pertemuan akhir `N` berdasarkan posisi section `Ujian` di Moodle.
 - **Aturan penilaian terpasang**:
-  - Skala nilai konsisten `1-10` di Moodle dan spreadsheet.
+  - Skala nilai konsisten `1-10` di Moodle dan spreadsheet (termasuk normalisasi otomatis nilai `SyncToSheetOnly` skala `100` menjadi `1-10`).
   - Mahasiswa yang tidak mengumpulkan setelah `duedate` lewat otomatis bernilai `0` (tidak pernah memberi `0` sebelum deadline).
   - Pengumpulan terlambat otomatis dikurangi `LatePenaltyPoints` dari `appsettings.json`.
   - Laporan Akhir (`LA`) memeriksa kesamaan logika/query lintas mahasiswa dalam range asisten; jika terindikasi plagiat, nilai ditetapkan `1` dan NPM pasangan dicatat.
   - Pergeseran siklis kolom `LA` di spreadsheet: `LA` Pertemuan `k` masuk ke kolom `LA` Pertemuan `k+1`, dan `LA` Pertemuan akhir `N` masuk ke kolom `LA` Pertemuan `1`.
 - **Dual-Key Verification (NPM + Nama)**: menangkap kasus NPM bergeser/tertukar di spreadsheet (menandai `NpmMismatchWarning` dan memblokir `push` sampai dikonfirmasi).
-- **Mode aman default**: `push` selalu berjalan dalam `--dry-run` kecuali `--apply` diberikan, dan mencatat setiap transaksi ke `push-log.jsonl` agar idempotent (tidak pernah double-submit).
-- **Hybrid Antigravity Runner**: mendukung pemanggilan otomatis via Antigravity CLI (`agy`), `ConversationService` HTTP+JSON lokal, atau fallback jeda manual dengan hasil JSON (`grades-draft.json`).
+- **Mode aman default**: `push` dan `clean` selalu berjalan dalam mode simulasi (`dry-run`) kecuali `--apply` diberikan, dan setiap transaksi dicatat ke `push-log.jsonl` agar idempotent (tidak pernah double-submit).
+- **Hybrid Antigravity Runner (Paralel & Cepat)**:
+  - Menjalankan Antigravity CLI (`agy.exe`) secara paralel (`MaxConcurrency`, default `3`), dengan `--disable-slash-commands`, dynamic `--model` & `--effort` (`low` untuk Activity `*_K`, `medium` untuk Laporan Akhir `*_LA`), live progress di console, dan auto-retry per batch (`MaxRetries`, default `1`).
+  - Pre-ekstraksi teks PDF ke file `.txt` saat `fetch` (via `PdfPig`) sehingga AI membaca teks secara instan dan hanya fallback ke `.pdf` asli untuk dokumen hasil scan gambar.
+  - Mendukung juga `ConversationService` HTTP+JSON lokal atau fallback jeda manual dengan hasil JSON (`grades-draft.json`).
+- **Arsip Workspace (`clean`)**: memindahkan batch yang sudah selesai di-push ke folder `archive/` agar `batches/` tetap rapi antar minggu.
 - **Observabilitas NLog**: memisahkan log proses ringkas (`logs/app-YYYY-MM-DD.log`) dan log request/response HTTP mentah as-is (`logs/api-YYYY-MM-DD.log`).
 
 ## Arsitektur Solusi
@@ -29,11 +33,11 @@ Solusi menggunakan **Repository Pattern** dengan 4 project utama:
 IflabGrader.slnx
 ├── src/
 │   ├── IflabGrader.Core/            # Config (AppSettings), entitas domain, interface repository, aturan bisnis murni
-│   ├── IflabGrader.Infrastructure/  # Moodle AJAX/HTML repos, Google Sheets + Drive .xlsx repo, NLog API logger, Antigravity workspace & runner
-│   ├── IflabGrader.Application/     # Orchestrator ScanService, FetchService, ReviewService, PushService
+│   ├── IflabGrader.Infrastructure/  # Moodle AJAX/HTML repos, Google Sheets + Drive .xlsx repo, PdfPig extractor, NLog API logger, Antigravity workspace & runner
+│   ├── IflabGrader.Application/     # Orchestrator ScanService, FetchService, ReviewService, PushService, CleanService
 │   └── IflabGrader.Cli/             # Menu interaktif Spectre.Console, System.CommandLine, DI host, nlog.config
 └── tests/
-    └── IflabGrader.Tests/           # 37 unit test xUnit untuk aturan domain, parser, logger, dan service
+    └── IflabGrader.Tests/           # 42 unit test xUnit untuk aturan domain, parser, PDF extractor, runner, logger, dan service
 ```
 
 ---
@@ -65,11 +69,12 @@ IflabGrader.slnx
 
 Cocok jika kamu hanya ingin langsung memakai robot CLI.
 
-1. Buka halaman **Releases** di repositori GitHub ini, lalu unduh `IflabGrader-v1.0.0-win-x64.zip`.
+1. Buka halaman **Releases** di repositori GitHub ini, lalu unduh `IflabGrader-v1.1.0-win-x64.zip` (self-contained, tidak butuh install .NET Runtime terpisah).
 2. Ekstrak ke folder pilihanmu, misalnya `D:\IFLAB\IflabGrader\`. Struktur foldernya:
    ```text
    D:\IFLAB\IflabGrader\
    ├── IflabGrader.Cli.exe
+   ├── agy.exe                  # opsional: taruh Antigravity CLI di folder yang sama untuk mode otomatis
    ├── appsettings.example.json
    ├── nlog.config
    └── README.md
@@ -82,6 +87,7 @@ Cocok jika kamu hanya ingin langsung memakai robot CLI.
    - `Google.ClientSecretsPath`: path lengkap ke file OAuth JSON di folder `secrets\`.
    - `Google.TokenStorePath`: path folder penyimpanan token (misal `D:\IFLAB\IflabGrader\secrets\google-token-store`).
    - `Antigravity.WorkspaceRoot` & `Antigravity.ProjectName`: lokasi folder project penilaian lokal (misal `D:\IFLAB\GradingWorkspace`).
+   - `Antigravity.CliCommand`, `Model`, `ActivityEffort` (`"low"`), `LaporanAkhirEffort` (`"medium"`), `MaxConcurrency` (`3`), `MaxRetries` (`1`): pengaturan kecepatan dan retry penilaian paralel via `agy.exe`.
    - `Antigravity.PromptInstructions`: instruksi penilaian untuk AI.
    - `Grading.LatePenaltyPoints`: jumlah pengurangan poin untuk pengumpulan terlambat.
    - `Spreadsheets`: daftar URL spreadsheet semester berjalan.
@@ -106,7 +112,7 @@ Cocok jika kamu ingin memodifikasi aturan, menjalankan unit test, atau mem-publi
    ```powershell
    dotnet --list-sdks
    ```
-3. Jalankan build dan seluruh unit test (`37` test):
+3. Jalankan build dan seluruh unit test (`42` test):
    ```powershell
    dotnet build
    dotnet test
@@ -123,9 +129,9 @@ Cocok jika kamu ingin memodifikasi aturan, menjalankan unit test, atau mem-publi
    # Atau panggil subcommand langsung
    dotnet run --project src/IflabGrader.Cli -- scan
    ```
-6. Publish ulang Release single-file (`win-x64`):
+6. Publish ulang Release single-file self-contained (`win-x64`):
    ```powershell
-   dotnet publish src/IflabGrader.Cli/IflabGrader.Cli.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:DebugType=None -p:DebugSymbols=false -o "D:\IFLAB\IflabGrader"
+   dotnet publish src/IflabGrader.Cli/IflabGrader.Cli.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:DebugSymbols=false -o "D:\IFLAB\IflabGrader"
    ```
 
 ---
@@ -136,14 +142,15 @@ Cocok jika kamu ingin memodifikasi aturan, menjalankan unit test, atau mem-publi
 
 Jalankan `IflabGrader.Cli.exe` tanpa argumen untuk membuka menu navigasi panah atas/bawah:
 
-1. **AUTO (1-Klik)**: menjalankan `Scan -> Fetch -> Antigravity Runner (otomatis jika `agy` atau `ANTIGRAVITY_LS_ADDRESS` aktif, atau jeda manual) -> Review -> Push Dry-Run -> Konfirmasi -> Push Apply`.
+1. **AUTO (1-Klik)**: menjalankan `Scan -> Fetch -> Antigravity Runner paralel (dengan live progress & auto-retry) -> Review -> Push Dry-Run -> Konfirmasi -> Push Apply`.
 2. **Scan**: memindai semua spreadsheet & Moodle untuk melihat antrean tugas kosong.
-3. **Fetch**: mengunduh PDF submission, soal (`intro.md` + lampiran), dan membuat folder batch + `GRADING_PROMPT.md` + `.agent/rules/iflab-grading.md`.
+3. **Fetch**: mengunduh PDF submission, pre-ekstrak teks `.txt` (via `PdfPig`), mengunduh soal (`intro.md` + lampiran), dan membuat folder batch + `GRADING_PROMPT.md` + `.agent/rules/iflab-grading.md`.
 4. **Review**: memvalidasi `grades-draft.json` dan menampilkan tabel nilai, keterlambatan, plagiat, dan mismatch NPM.
 5. **Push (Dry-Run)**: simulasi pengiriman nilai tanpa mengubah data.
 6. **Push (Apply)**: mengirim nilai nyata ke Moodle & spreadsheet setelah konfirmasi.
-7. **Buka folder workspace Antigravity**: membuka folder workspace di Windows Explorer.
-8. **Keluar**.
+7. **Clean / arsipkan batch yang sudah di-push**: memindahkan batch yang sudah selesai di-push ke folder `archive/` (dry-run dulu sebelum konfirmasi).
+8. **Buka folder workspace Antigravity**: membuka folder workspace di Windows Explorer.
+9. **Keluar**.
 
 ### Mode Subcommand Langsung
 
@@ -167,6 +174,11 @@ IflabGrader.Cli.exe push --batch 830_3IA20_P1_K --apply --allow-npm-mismatch
 
 # Pipeline 1-klik langsung dari CLI
 IflabGrader.Cli.exe auto --course 830
+
+# Simulasi dan arsipkan batch yang sudah selesai di-push ke folder archive/
+IflabGrader.Cli.exe clean
+IflabGrader.Cli.exe clean --apply
+IflabGrader.Cli.exe clean --apply --all
 ```
 
 ---

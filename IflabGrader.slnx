@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/IflabGrader.Application/IflabGrader.Application.csproj" />
+    <Project Path="src/IflabGrader.Cli/IflabGrader.Cli.csproj" />
+    <Project Path="src/IflabGrader.Core/IflabGrader.Core.csproj" />
+    <Project Path="src/IflabGrader.Infrastructure/IflabGrader.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/IflabGrader.Tests/IflabGrader.Tests.csproj" />
+  </Folder>
+</Solution>

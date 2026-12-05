@@ -62,24 +62,50 @@ public sealed class HybridAntigravityRunner : IAntigravityRunner
             Message: $"CLI '{_settings.CliCommand}' tidak ditemukan dan ANTIGRAVITY_LS_ADDRESS tidak aktif; beralih ke mode manual.");
     }
 
+    public string ResolveEffortForBatch(string batchId) =>
+        batchId.EndsWith("_LA", StringComparison.OrdinalIgnoreCase)
+            ? (string.IsNullOrWhiteSpace(_settings.LaporanAkhirEffort) ? "medium" : _settings.LaporanAkhirEffort)
+            : (string.IsNullOrWhiteSpace(_settings.ActivityEffort) ? "low" : _settings.ActivityEffort);
+
+    public string FormatCliArguments(string projectRoot, string batchId, string prompt)
+    {
+        var escapedPrompt = prompt.Replace("\"", "\\\"").Replace("\r", " ").Replace("\n", " ");
+        var model = string.IsNullOrWhiteSpace(_settings.Model) ? "flash" : _settings.Model;
+        var effort = ResolveEffortForBatch(batchId);
+
+        return _settings.CliArgsTemplate
+            .Replace("{model}", model, StringComparison.OrdinalIgnoreCase)
+            .Replace("{effort}", effort, StringComparison.OrdinalIgnoreCase)
+            .Replace("{projectRoot}", projectRoot, StringComparison.OrdinalIgnoreCase)
+            .Replace("{prompt}", escapedPrompt, StringComparison.OrdinalIgnoreCase);
+    }
+
     private async Task<AntigravityRunResult> RunViaCliPerBatchAsync(
         string projectRoot,
         IReadOnlyList<string> batchIds,
         CancellationToken ct)
     {
+        var maxConcurrency = Math.Max(1, _settings.MaxConcurrency);
         var completed = 0;
-        for (var i = 0; i < batchIds.Count; i++)
-        {
-            ct.ThrowIfCancellationRequested();
-            var batchId = batchIds[i];
-            var batchPrompt = BuildSingleBatchPrompt(projectRoot, batchId);
-            var escapedPrompt = batchPrompt.Replace("\"", "\\\"").Replace("\r", " ").Replace("\n", " ");
-            var args = _settings.CliArgsTemplate
-                .Replace("{projectRoot}", projectRoot, StringComparison.OrdinalIgnoreCase)
-                .Replace("{prompt}", escapedPrompt, StringComparison.OrdinalIgnoreCase);
+        var total = batchIds.Count;
 
-            _logger.LogInformation("[{Index}/{Total}] Invoking Antigravity CLI '{Cmd}' for batch '{BatchId}'.",
-                i + 1, batchIds.Count, _settings.CliCommand, batchId);
+        _logger.LogInformation("Starting parallel Antigravity CLI grading for {Total} batches (MaxConcurrency={MaxConcurrency}).",
+            total, maxConcurrency);
+
+        var parallelOptions = new ParallelOptions
+        {
+            MaxDegreeOfParallelism = maxConcurrency,
+            CancellationToken = ct
+        };
+
+        await Parallel.ForEachAsync(batchIds, parallelOptions, async (batchId, token) =>
+        {
+            var batchPrompt = BuildSingleBatchPrompt(projectRoot, batchId);
+            var args = FormatCliArguments(projectRoot, batchId, batchPrompt);
+            var effort = ResolveEffortForBatch(batchId);
+
+            _logger.LogInformation("Invoking Antigravity CLI '{Cmd}' for batch '{BatchId}' (effort={Effort}).",
+                _settings.CliCommand, batchId, effort);
 
             using var proc = new Process
             {
@@ -96,7 +122,7 @@ public sealed class HybridAntigravityRunner : IAntigravityRunner
             };
 
             proc.Start();
-            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(token);
             timeoutCts.CancelAfter(TimeSpan.FromMinutes(Math.Max(1, _settings.TimeoutMinutes)));
 
             var stdoutTask = proc.StandardOutput.ReadToEndAsync(timeoutCts.Token);
@@ -122,11 +148,12 @@ public sealed class HybridAntigravityRunner : IAntigravityRunner
                 throw new InvalidOperationException($"Antigravity CLI exited with code {proc.ExitCode} on batch '{batchId}': {stderr}");
             }
 
-            completed++;
-        }
+            var doneNow = Interlocked.Increment(ref completed);
+            _logger.LogInformation("Completed batch '{BatchId}' ({Done}/{Total}).", batchId, doneNow, total);
+        });
 
-        _logger.LogInformation("Antigravity CLI finished {Count}/{Total} batches.", completed, batchIds.Count);
-        return new AntigravityRunResult(true, "Cli", null, $"Penilaian otomatis via Antigravity CLI selesai ({completed}/{batchIds.Count} batch).");
+        _logger.LogInformation("Antigravity CLI finished {Count}/{Total} batches.", completed, total);
+        return new AntigravityRunResult(true, "Cli", null, $"Penilaian otomatis via Antigravity CLI selesai ({completed}/{total} batch, paralel x{maxConcurrency}).");
     }
 
     private async Task<AntigravityRunResult> RunViaConversationApiAsync(

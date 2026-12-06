@@ -70,18 +70,12 @@ public sealed class GradingBatchRepository : IGradingBatchRepository
 
         foreach (var att in introAttachments)
         {
-            var attName = SanitizeFileName(att.Key);
-            var attPath = Path.Combine(soalDir, attName);
-            await File.WriteAllBytesAsync(attPath, att.Value, ct);
-            await TryWriteExtractedTextSidecarAsync(attPath, att.Value, ct);
+            await File.WriteAllBytesAsync(Path.Combine(soalDir, SanitizeFileName(att.Key)), att.Value, ct);
         }
 
         foreach (var pdf in studentPdfs)
         {
-            var pdfName = SanitizeFileName(pdf.Key);
-            var pdfPath = Path.Combine(subDir, pdfName);
-            await File.WriteAllBytesAsync(pdfPath, pdf.Value, ct);
-            await TryWriteExtractedTextSidecarAsync(pdfPath, pdf.Value, ct);
+            await File.WriteAllBytesAsync(Path.Combine(subDir, SanitizeFileName(pdf.Key)), pdf.Value, ct);
         }
 
         await File.WriteAllTextAsync(
@@ -154,23 +148,6 @@ public sealed class GradingBatchRepository : IGradingBatchRepository
         Directory.Move(sourceDir, destDir);
         _logger.LogInformation("Archived batch '{BatchId}' to '{DestDir}'.", batchId, destDir);
         return Task.FromResult(destDir);
-    }
-
-    private static async Task TryWriteExtractedTextSidecarAsync(string filePath, byte[] bytes, CancellationToken ct)
-    {
-        if (!filePath.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
-        {
-            return;
-        }
-
-        var extracted = PdfTextExtractor.TryExtractText(bytes);
-        if (string.IsNullOrWhiteSpace(extracted))
-        {
-            return;
-        }
-
-        var txtPath = Path.ChangeExtension(filePath, ".txt");
-        await File.WriteAllTextAsync(txtPath, extracted, ct);
     }
 
     public static string SanitizeFileName(string name)

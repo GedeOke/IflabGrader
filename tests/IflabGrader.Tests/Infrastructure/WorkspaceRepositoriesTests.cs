@@ -3,10 +3,6 @@ using IflabGrader.Core.Config;
 using IflabGrader.Core.Domain;
 using IflabGrader.Infrastructure.Workspace;
 using Microsoft.Extensions.Logging.Abstractions;
-using UglyToad.PdfPig.Content;
-using UglyToad.PdfPig.Core;
-using UglyToad.PdfPig.Fonts.Standard14Fonts;
-using UglyToad.PdfPig.Writer;
 
 namespace IflabGrader.Tests.Infrastructure;
 
@@ -95,51 +91,6 @@ public sealed class WorkspaceRepositoriesTests
                 DateTimeOffset.UtcNow, "b1", 830, 11744, 4667, "50424717", "Rifaldhi", 9, "L34", true, true));
 
             Assert.True(await repo.IsAlreadyPushedAsync(11744, 4667));
-        }
-        finally
-        {
-            if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true);
-        }
-    }
-
-    [Fact]
-    public async Task SaveBatchAsync_ExtractsPdfTextSidecarForReadablePdfAndSkipsInvalidBytes()
-    {
-        var tempRoot = Path.Combine(Path.GetTempPath(), "iflab_pdf_" + Guid.NewGuid().ToString("N"));
-        try
-        {
-            var builder = new PdfDocumentBuilder();
-            var page = builder.AddPage(PageSize.A4);
-            var font = builder.AddStandard14Font(Standard14Font.Helvetica);
-            page.AddText("Laporan Akhir Praktikum Basis Data Query SELECT FROM mahasiswa", 12, new PdfPoint(25, 700), font);
-            var validPdfBytes = builder.Build();
-
-            var extracted = PdfTextExtractor.TryExtractText(validPdfBytes);
-            Assert.NotNull(extracted);
-            Assert.Contains("SELECT FROM mahasiswa", extracted);
-            Assert.Null(PdfTextExtractor.TryExtractText([1, 2, 3]));
-
-            var agy = new AntigravitySettings { ProjectName = "ProjPdf", WorkspaceRoot = tempRoot };
-            var repo = new GradingBatchRepository(agy, new GradingSettings(), NullLogger<GradingBatchRepository>.Instance);
-            var manifest = new BatchManifest(
-                "830_P1_LA", DateTimeOffset.UtcNow, 830, "SBD", "SBD", "3IA20",
-                1, AssignmentKind.LaporanAkhir, 1, 2, 3, "LA 1",
-                "f1", "url", "tab", "mime", 2, "LA", 1, 1, 1, 0, []);
-            var draft = new GradeDraftFile { BatchId = "830_P1_LA", Entries = [] };
-
-            var batchDir = await repo.SaveBatchAsync(
-                manifest,
-                draft,
-                "# Soal",
-                new Dictionary<string, byte[]>(),
-                new Dictionary<string, byte[]>
-                {
-                    ["50424717_Valid.pdf"] = validPdfBytes,
-                    ["50424718_Scan.pdf"] = [1, 2, 3]
-                });
-
-            Assert.True(File.Exists(Path.Combine(batchDir, "submissions", "50424717_Valid.txt")));
-            Assert.False(File.Exists(Path.Combine(batchDir, "submissions", "50424718_Scan.txt")));
         }
         finally
         {

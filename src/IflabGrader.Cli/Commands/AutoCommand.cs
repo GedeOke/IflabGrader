@@ -159,13 +159,40 @@ public static class AutoCommand
         if (await QuickOverrideHelper.RunInteractiveOverrideAsync(services, batchIds, ct))
         {
             await SummaryCommand.RenderSummaryAsync(services, batchId: null, batchIdsFilter: batchIds, ct);
+
+            var recheckExit = 0;
+            foreach (var bid in batchIds)
+            {
+                var code = await ReviewCommand.ExecuteAsync(services, bid, allowMismatch, ct);
+                if (code != 0) recheckExit = code;
+            }
+
+            if (recheckExit != 0)
+            {
+                ConsoleUi.RenderErrorState(
+                    "Pipeline Dihentikan Setelah Koreksi Manual",
+                    "Hasil koreksi manual masih memiliki temuan validasi.",
+                    "Perbaiki grades-draft.json lalu jalankan review & push.");
+                return 1;
+            }
         }
 
         // 4. Push Dry-Run -> Confirm -> Apply
         AnsiConsole.MarkupLine("[cyan bold]Tahap 4/4: Simulasi Push (Dry-Run)[/]");
+        var dryExit = 0;
         foreach (var bid in batchIds)
         {
-            await PushCommand.ExecuteAsync(services, new PushOptions(BatchId: bid, Apply: false, AllowNpmMismatch: allowMismatch), ct);
+            var code = await PushCommand.ExecuteAsync(services, new PushOptions(BatchId: bid, Apply: false, AllowNpmMismatch: allowMismatch), ct);
+            if (code != 0) dryExit = code;
+        }
+
+        if (dryExit != 0)
+        {
+            ConsoleUi.RenderErrorState(
+                "Simulasi Push Gagal",
+                "Ada batch yang gagal validasi pada tahap dry-run.",
+                "Periksa output di atas sebelum melakukan push nyata.");
+            return 1;
         }
 
         var proceed = AnsiConsole.Confirm("[yellow]Kirim semua nilai di atas secara nyata ke Moodle dan Spreadsheet sekarang?[/]", defaultValue: false);
@@ -175,9 +202,20 @@ public static class AutoCommand
             return 0;
         }
 
+        var applyExit = 0;
         foreach (var bid in batchIds)
         {
-            await PushCommand.ExecuteAsync(services, new PushOptions(BatchId: bid, Apply: true, AllowNpmMismatch: allowMismatch), ct);
+            var code = await PushCommand.ExecuteAsync(services, new PushOptions(BatchId: bid, Apply: true, AllowNpmMismatch: allowMismatch), ct);
+            if (code != 0) applyExit = code;
+        }
+
+        if (applyExit != 0)
+        {
+            ConsoleUi.RenderErrorState(
+                "Push Selesai dengan Kegagalan Sebagian",
+                "Satu atau lebih batch gagal saat push nyata.",
+                "Periksa log di logs/app-YYYY-MM-DD.log dan jalankan push ulang (idempotent).");
+            return 1;
         }
 
         AnsiConsole.MarkupLine("[green bold]Auto pipeline selesai: semua nilai berhasil dikirim ke Moodle dan Spreadsheet.[/]");

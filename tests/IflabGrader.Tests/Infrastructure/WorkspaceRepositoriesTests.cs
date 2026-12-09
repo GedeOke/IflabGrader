@@ -1,6 +1,7 @@
 using IflabGrader.Application.Services;
 using IflabGrader.Core.Config;
 using IflabGrader.Core.Domain;
+using IflabGrader.Core.Rules;
 using IflabGrader.Infrastructure.Workspace;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -73,9 +74,57 @@ public sealed class WorkspaceRepositoriesTests
             ]
         };
 
-        var res = GradeDraftValidator.Validate(manifest, draft, settings, allowNpmMismatch: false);
+        var res = CoreGradeDraftValidator.Validate(manifest, draft, settings, allowNpmMismatch: false);
         Assert.False(res.IsValid);
         Assert.Equal(3, res.Issues.Count);
+    }
+
+    [Fact]
+    public void CoreGradeDraftValidator_DetectsTamperedUserIdOrTargetCellAgainstManifest()
+    {
+        var manifest = new BatchManifest(
+            "b1", DateTimeOffset.UtcNow, 830, "SBD", "SBD", "3IA20",
+            1, AssignmentKind.Activity, 1, 2, 3, "Act 1",
+            "f1", "url", "tab", "mime", 1, "K", 1, 1, 1, 0,
+            [new BatchStudentManifest(10, "111", "111", "A", 33, "I33", 8, MatchStatus.Verified, StudentWorkStatus.NeedsAiGrading, true, false, null, "submissions/111.pdf", null, null)]);
+
+        var tamperedDraft = new GradeDraftFile
+        {
+            BatchId = "b1",
+            Entries = [new GradeDraftEntry { UserId = 999, SheetNpm = "111", StudentName = "A", SheetRow = 33, TargetCellA1 = "I99", TargetColumnIndex = 8, MatchStatus = MatchStatus.Verified, WorkStatus = StudentWorkStatus.NeedsAiGrading, FinalScore = 10 }]
+        };
+
+        var res = CoreGradeDraftValidator.Validate(manifest, tamperedDraft, new GradingSettings(), allowNpmMismatch: true);
+        Assert.False(res.IsValid);
+        Assert.Contains(res.Issues, i => i.Message.Contains("modified", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void GradingBatchRepository_RejectsPathTraversalAndSanitizesReservedNames()
+    {
+        Assert.Throws<ArgumentException>(() => GradingBatchRepository.ValidateBatchId("../escape"));
+        Assert.Throws<ArgumentException>(() => GradingBatchRepository.ValidateBatchId("a\\b"));
+        Assert.Equal("_CON.pdf", GradingBatchRepository.SanitizeFileName("CON.pdf"));
+        Assert.Equal("file.bin", GradingBatchRepository.SanitizeFileName(".."));
+    }
+
+    [Fact]
+    public async Task AuditLogRepository_SupportsSyncToSheetOnlyIdempotency()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), "iflab_sync_audit_" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var repo = new AuditLogRepository(new AntigravitySettings { WorkspaceRoot = tempRoot, ProjectName = "Proj" });
+            await repo.AppendAsync(new PushAuditEntry(
+                DateTimeOffset.UtcNow, "b1", 830, 11744, 4667, "50424717", "Rifaldhi", 9, "L34", MoodlePushed: false, SheetPushed: true));
+
+            Assert.False(await repo.IsAlreadyPushedAsync(11744, 4667, requireMoodle: true, requireSheet: true));
+            Assert.True(await repo.IsAlreadyPushedAsync(11744, 4667, requireMoodle: false, requireSheet: true));
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true);
+        }
     }
 
     [Fact]

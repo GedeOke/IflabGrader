@@ -1,3 +1,4 @@
+using System.Reflection;
 using IflabGrader.Core.Domain;
 using Spectre.Console;
 
@@ -5,9 +6,23 @@ namespace IflabGrader.Cli;
 
 public static class ConsoleUi
 {
+    public static string AppVersion { get; } = ResolveAppVersion();
+
+    private static string ResolveAppVersion()
+    {
+        var raw = Assembly.GetEntryAssembly()
+            ?.GetCustomAttribute<AssemblyInformationalVersionAttribute>()
+            ?.InformationalVersion
+            ?? Assembly.GetExecutingAssembly().GetName().Version?.ToString(3)
+            ?? "1.0.0";
+        var plusIdx = raw.IndexOf('+');
+        var clean = plusIdx > 0 ? raw[..plusIdx] : raw;
+        return clean.StartsWith('v') ? clean : $"v{clean}";
+    }
+
     public static void RenderHeader(string commandName, string assistantName, string detail)
     {
-        AnsiConsole.Write(new Rule($"[cyan bold]iflab-grader {Markup.Escape(commandName)}[/]").LeftJustified());
+        AnsiConsole.Write(new Rule($"[cyan bold]iflab-grader {Markup.Escape(AppVersion)}[/] [grey]|[/] [cyan]{Markup.Escape(commandName)}[/]").LeftJustified());
         AnsiConsole.MarkupLine($"[grey]Asisten: {Markup.Escape(assistantName)} | {Markup.Escape(detail)}[/]");
         AnsiConsole.WriteLine();
     }

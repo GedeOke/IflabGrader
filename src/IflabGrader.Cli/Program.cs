@@ -22,7 +22,6 @@ try
 {
     var configuration = new ConfigurationBuilder()
         .SetBasePath(AppContext.BaseDirectory)
-        .AddJsonFile("appsettings.example.json", optional: true, reloadOnChange: false)
         .AddJsonFile("appsettings.json", optional: true, reloadOnChange: false)
         .AddEnvironmentVariables(prefix: "IFLAB__")
         .Build();
@@ -43,9 +42,10 @@ try
         builder.AddNLog();
     });
 
-    services.AddSingleton(_ =>
+    services.AddSingleton<CookieContainer>();
+    services.AddSingleton(sp =>
     {
-        var cookies = new CookieContainer();
+        var cookies = sp.GetRequiredService<CookieContainer>();
         var primaryHandler = new HttpClientHandler
         {
             CookieContainer = cookies,

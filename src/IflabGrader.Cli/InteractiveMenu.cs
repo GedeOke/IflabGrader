@@ -110,7 +110,7 @@ public static class InteractiveMenu
                     Process.Start(new ProcessStartInfo
                     {
                         FileName = "explorer.exe",
-                        Arguments = workspacePath,
+                        Arguments = $"\"{workspacePath}\"",
                         UseShellExecute = true
                     });
                     AnsiConsole.MarkupLine($"Membuka folder: [cyan]{Markup.Escape(workspacePath)}[/]");

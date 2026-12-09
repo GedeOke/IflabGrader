@@ -20,21 +20,42 @@ public sealed class AuditLogRepository : IAuditLogRepository
         _logPath = Path.Combine(root, "push-log.jsonl");
     }
 
-    public async Task<bool> IsAlreadyPushedAsync(int assignId, int userId, CancellationToken ct = default)
+    public async Task<bool> IsAlreadyPushedAsync(
+        int assignId,
+        int userId,
+        CancellationToken ct = default,
+        bool requireMoodle = true,
+        bool requireSheet = true)
     {
         if (!File.Exists(_logPath))
         {
             return false;
         }
 
+        var moodleSeen = false;
+        var sheetSeen = false;
         var lines = await File.ReadAllLinesAsync(_logPath, ct);
         foreach (var line in lines)
         {
             if (string.IsNullOrWhiteSpace(line)) continue;
-            var entry = JsonSerializer.Deserialize<PushAuditEntry>(line, JsonOptions);
-            if (entry is not null && entry.AssignId == assignId && entry.UserId == userId && entry.MoodlePushed && entry.SheetPushed)
+            PushAuditEntry? entry;
+            try
             {
-                return true;
+                entry = JsonSerializer.Deserialize<PushAuditEntry>(line, JsonOptions);
+            }
+            catch
+            {
+                continue;
+            }
+
+            if (entry is not null && entry.AssignId == assignId && entry.UserId == userId)
+            {
+                if (entry.MoodlePushed) moodleSeen = true;
+                if (entry.SheetPushed) sheetSeen = true;
+                if ((!requireMoodle || moodleSeen) && (!requireSheet || sheetSeen))
+                {
+                    return true;
+                }
             }
         }
 

@@ -26,13 +26,14 @@ public static class InteractiveMenu
                         "2. Scan antrean penilaian (Moodle & Spreadsheet)",
                         "3. Fetch PDF submission & buat batch Antigravity",
                         "4. Review draft nilai hasil Antigravity",
-                        "5. Push nilai (Dry-Run / simulasi)",
-                        "6. Push nilai (Apply / kirim nyata ke Moodle & Sheet)",
-                        "7. Clean / arsipkan batch yang sudah di-push",
-                        "8. Buka folder workspace Antigravity",
-                        "9. Keluar"));
+                        "5. Summary penilaian (bolos, telat, plagiat, nilai & alasan)",
+                        "6. Push nilai (Dry-Run / simulasi)",
+                        "7. Push nilai (Apply / kirim nyata ke Moodle & Sheet)",
+                        "8. Clean / arsipkan batch yang sudah di-push",
+                        "9. Buka folder workspace Antigravity",
+                        "10. Keluar"));
 
-            if (choice.StartsWith("9.", StringComparison.Ordinal))
+            if (choice.StartsWith("10.", StringComparison.Ordinal))
             {
                 return 0;
             }
@@ -67,10 +68,15 @@ public static class InteractiveMenu
                 else if (choice.StartsWith("5.", StringComparison.Ordinal))
                 {
                     var batchId = AskOptionalString("Filter Batch ID (kosongkan untuk semua):");
+                    await Commands.SummaryCommand.ExecuteAsync(services, batchId, ct);
+                }
+                else if (choice.StartsWith("6.", StringComparison.Ordinal))
+                {
+                    var batchId = AskOptionalString("Filter Batch ID (kosongkan untuk semua):");
                     var allowMismatch = AnsiConsole.Confirm("Izinkan baris dengan warning NPM mismatch?", defaultValue: false);
                     await Commands.PushCommand.ExecuteAsync(services, new PushOptions(BatchId: batchId, Apply: false, AllowNpmMismatch: allowMismatch), ct);
                 }
-                else if (choice.StartsWith("6.", StringComparison.Ordinal))
+                else if (choice.StartsWith("7.", StringComparison.Ordinal))
                 {
                     var batchId = AskOptionalString("Filter Batch ID (kosongkan untuk semua):");
                     var allowMismatch = AnsiConsole.Confirm("Izinkan baris dengan warning NPM mismatch?", defaultValue: false);
@@ -84,7 +90,7 @@ public static class InteractiveMenu
                         await Commands.PushCommand.ExecuteAsync(services, new PushOptions(BatchId: batchId, Apply: true, AllowNpmMismatch: allowMismatch), ct);
                     }
                 }
-                else if (choice.StartsWith("7.", StringComparison.Ordinal))
+                else if (choice.StartsWith("8.", StringComparison.Ordinal))
                 {
                     var includeAll = AnsiConsole.Confirm("Arsipkan semua batch termasuk yang belum di-push?", defaultValue: false);
                     await Commands.CleanCommand.ExecuteAsync(services, apply: false, includeAll: includeAll, ct);
@@ -98,7 +104,7 @@ public static class InteractiveMenu
                         AnsiConsole.MarkupLine("[grey]Arsip dibatalkan oleh pengguna.[/]");
                     }
                 }
-                else if (choice.StartsWith("8.", StringComparison.Ordinal))
+                else if (choice.StartsWith("9.", StringComparison.Ordinal))
                 {
                     Directory.CreateDirectory(workspacePath);
                     Process.Start(new ProcessStartInfo

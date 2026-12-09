@@ -152,6 +152,9 @@ public static class AutoCommand
             return 1;
         }
 
+        // 3b. Render executive summary (non-submitters, late, plagiarism, scores & full reasons)
+        await SummaryCommand.RenderSummaryAsync(services, batchId: null, batchIdsFilter: batchIds, ct);
+
         // 4. Push Dry-Run -> Confirm -> Apply
         AnsiConsole.MarkupLine("[cyan bold]Tahap 4/4: Simulasi Push (Dry-Run)[/]");
         foreach (var bid in batchIds)

@@ -153,4 +153,31 @@ public sealed class MoodleRepositoriesTests
         Assert.Single(rows[4667].SubmissionFiles);
         Assert.Equal("Rifaldhi_ACT1.pdf", rows[4667].SubmissionFiles[0].FileName);
     }
+
+    [Fact]
+    public async Task HtmlParser_ExtractsEmbeddedIntroImagesAndAttachments()
+    {
+        var html = """
+            <html><body>
+              <h1>Activity 3</h1>
+              <div class="activity-dates"><div><strong>Due:</strong> Wednesday, 6 January 2027, 9:30 AM</div></div>
+              <div class="activity-description">
+                <p>Kerjakan query berdasarkan tabel berikut:</p>
+                <img src="/pluginfile.php/74386/mod_assign/intro/customer.png" />
+                <img src="https://praktikum-iflab.gunadarma.ac.id/pluginfile.php/74386/mod_assign/intro/product.png" />
+                <img src="data:image/png;base64,AAAA" />
+                <a href="/pluginfile.php/74386/mod_assign/introattachment/0/soal.pdf">soal.pdf</a>
+              </div>
+            </body></html>
+            """;
+
+        var meta = await MoodleHtmlParser.ParseAssignmentViewAsync(41552, 11743, 74386, html, "https://praktikum-iflab.gunadarma.ac.id");
+
+        Assert.Equal("Activity 3", meta.Title);
+        Assert.Contains("Kerjakan query", meta.IntroMarkdown);
+        Assert.Equal(3, meta.IntroAttachmentUrls.Count);
+        Assert.Contains("https://praktikum-iflab.gunadarma.ac.id/pluginfile.php/74386/mod_assign/intro/customer.png", meta.IntroAttachmentUrls);
+        Assert.Contains("https://praktikum-iflab.gunadarma.ac.id/pluginfile.php/74386/mod_assign/intro/product.png", meta.IntroAttachmentUrls);
+        Assert.Contains("https://praktikum-iflab.gunadarma.ac.id/pluginfile.php/74386/mod_assign/introattachment/0/soal.pdf", meta.IntroAttachmentUrls);
+    }
 }

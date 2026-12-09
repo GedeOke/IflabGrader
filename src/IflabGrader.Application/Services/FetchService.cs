@@ -61,11 +61,28 @@ public sealed class FetchService
                 continue;
             }
 
-            var introAttachments = new Dictionary<string, byte[]>();
+            var introAttachments = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
             foreach (var attUrl in batch.Assignment.IntroAttachmentUrls)
             {
-                var fileName = Path.GetFileName(new Uri(attUrl).AbsolutePath);
-                introAttachments[fileName] = await _assignRepo.DownloadFileAsync(attUrl, ct);
+                try
+                {
+                    var rawName = Uri.UnescapeDataString(Path.GetFileName(new Uri(attUrl).AbsolutePath));
+                    if (string.IsNullOrWhiteSpace(rawName)) rawName = "attachment.bin";
+                    var uniqueName = rawName;
+                    var suffix = 2;
+                    while (introAttachments.ContainsKey(uniqueName))
+                    {
+                        var stem = Path.GetFileNameWithoutExtension(rawName);
+                        var ext = Path.GetExtension(rawName);
+                        uniqueName = $"{stem}_{suffix++}{ext}";
+                    }
+
+                    introAttachments[uniqueName] = await _assignRepo.DownloadFileAsync(attUrl, ct);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Failed downloading intro attachment/image '{Url}' for batch '{BatchId}'.", attUrl, batch.BatchId);
+                }
             }
 
             var studentPdfs = new Dictionary<string, byte[]>();

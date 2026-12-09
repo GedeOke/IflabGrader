@@ -22,8 +22,26 @@ public static class ConsoleUi
 
     public static void RenderHeader(string commandName, string assistantName, string detail)
     {
-        AnsiConsole.Write(new Rule($"[cyan bold]iflab-grader {Markup.Escape(AppVersion)}[/] [grey]|[/] [cyan]{Markup.Escape(commandName)}[/]").LeftJustified());
-        AnsiConsole.MarkupLine($"[grey]Asisten: {Markup.Escape(assistantName)} | {Markup.Escape(detail)}[/]");
+        var grid = new Grid();
+        grid.AddColumn(new GridColumn().NoWrap().PadRight(3));
+        grid.AddColumn(new GridColumn());
+
+        var logo = string.Join('\n',
+            "[bold white]██[/]  [bold white]██████[/]   [red bold]▄[/]",
+            "[bold white]██[/]  [bold white]██[/]     [red bold]▄█▀[/]",
+            "[bold white]██[/]  [bold white]██ ███[/] [red bold]▀[/]",
+            "[bold white]██[/]  [bold white]██  ██[/]",
+            "[bold white]██[/]  [bold white]██████[/]");
+
+        var info = string.Join('\n',
+            $"[bold white]iflab-grader[/] [red bold]{Markup.Escape(AppVersion)}[/] [grey]|[/] [white]{Markup.Escape(commandName)}[/]",
+            $"[grey]Asisten :[/] {Markup.Escape(assistantName)}",
+            $"[grey]Info    :[/] {Markup.Escape(detail)}",
+            string.Empty,
+            "[grey]────────────────────────────────────────────────────────[/]");
+
+        grid.AddRow(new Markup(logo), new Markup(info));
+        AnsiConsole.Write(grid);
         AnsiConsole.WriteLine();
     }
 

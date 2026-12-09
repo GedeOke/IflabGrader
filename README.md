@@ -2,8 +2,8 @@
 
 [![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?style=flat-square&logo=dotnet)](https://dotnet.microsoft.com/)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20x64-0078D6?style=flat-square)](https://github.com/GedeOke/IflabGrader/releases)
-[![Tests](https://img.shields.io/badge/xUnit-49%20passed-2EA44F?style=flat-square)](#build-from-source)
-[![Release](https://img.shields.io/badge/Release-v1.4.0-0969DA?style=flat-square)](https://github.com/GedeOke/IflabGrader/releases/tag/v1.4.0)
+[![Tests](https://img.shields.io/badge/xUnit-52%20passed-2EA44F?style=flat-square)](#build-from-source)
+[![Release](https://img.shields.io/badge/Release-v1.5.0-0969DA?style=flat-square)](https://github.com/GedeOke/IflabGrader/releases/tag/v1.5.0)
 
 A `.NET 10` CLI that automates lab assignment grading on the Gunadarma IFLab Moodle portal (`praktikum-iflab.gunadarma.ac.id`) and synchronizes grades to Google Sheets (both native Google Sheets and Google Drive-hosted `.xlsx` workbooks), powered by parallel local AI grading via Antigravity (`agy`).
 
@@ -28,7 +28,8 @@ flowchart LR
 | :--- | :--- |
 | **Assistant Range Filtering** | Reads merged `ASISTEN` and `KELAS` cells and selects only rows matching `Assistant.Name` (exact normalized match so similar names never collide). |
 | **Dual Spreadsheet Adapter** | Auto-detects Google Drive `mimeType` to read and write both native Google Sheets (Sheets API v4) and Drive-hosted `.xlsx` files (Drive API v3 + ClosedXML) without altering formatting or identity columns. |
-| **Semester-Agnostic Matching** | Matches Drive titles, tab names, and class tokens to active Moodle courses, classifies `Activity`/`ACT`/`Keaktifan` and `Laporan Akhir`/`LA`, and detects the final meeting `N` from Moodle's `Ujian` section. |
+| **Semester-Agnostic Matching** | Prioritizes explicit `CourseIdOverride`, `CourseName`, and `Kelas` hints in `appsettings.json`, then falls back to auto-matching Drive titles, tab names, and sheet class tokens against active Moodle courses. Classifies `Activity`/`ACT`/`Keaktifan` and `Laporan Akhir`/`LA`, and detects final meeting `N` from Moodle's `Ujian` section. |
+| **Cell Notes for Scores 0 and 1** | Automatically attaches a concise cell-anchored Note (native Google Sheets `Fields="note"`) or Excel Cell Comment (Drive `.xlsx` ClosedXML) on cells graded `0` (non-submission) or `1` (plagiarism/minimum score) without altering any existing cell values or formatting. |
 | **Parallel Antigravity Runner** | Runs headless `agy.exe` per batch in parallel (`MaxConcurrency`, default `3`) with `--disable-slash-commands`, automatic model discovery via `agy models` (`low` for Activity, `medium` for Laporan Akhir, safe fallback to CLI default), live console progress, and automatic per-batch retry (`MaxRetries`, default `1`). Always reads full original `.pdf` submissions so code listing and output screenshots are graded accurately. |
 | **Persistent Moodle Session** | Caches Moodle session cookies and `sesskey` to `secrets/moodle-session.json` so repeated runs skip login, with automatic re-login and retry when either AJAX or HTML endpoints expire. |
 | **Safe by Default** | `push` and `clean` default to `--dry-run`. Every applied grade is recorded in `push-log.jsonl` (including `SyncToSheetOnly` and per-student Moodle commits) for idempotent re-runs with zero double submissions, and `CoreGradeDraftValidator` verifies LLM drafts against `batch-manifest.json` to prevent identity/cell tampering. |
@@ -65,7 +66,7 @@ IflabGrader.slnx
 │   ├── IflabGrader.Application/     # ScanService, FetchService, ReviewService, SummaryService, PushService, CleanService
 │   └── IflabGrader.Cli/             # Spectre.Console interactive menu, System.CommandLine subcommands, DI host, nlog.config
 └── tests/
-    └── IflabGrader.Tests/           # 49 xUnit tests covering rules, parsers, session caching, anti-tamper validation, PJ intro captures, model auto-detection, summary report, reference PDFs, retry runner, clean service, and logging
+    └── IflabGrader.Tests/           # 52 xUnit tests covering rules, parsers, cell notes, course priority, session caching, anti-tamper validation, PJ intro captures, model auto-detection, summary report, reference PDFs, retry runner, clean service, and logging
 ```
 
 ---
@@ -90,7 +91,7 @@ IflabGrader.slnx
 
 ### Option A: Prebuilt Binary (No Build Required)
 
-1. Download `IflabGrader-v1.4.0-win-x64.zip` from [GitHub Releases](https://github.com/GedeOke/IflabGrader/releases).
+1. Download `IflabGrader-v1.5.0-win-x64.zip` from [GitHub Releases](https://github.com/GedeOke/IflabGrader/releases).
 2. Extract to a folder such as `D:\IFLAB\IflabGrader\`:
    ```text
    D:\IFLAB\IflabGrader\
@@ -113,7 +114,7 @@ IflabGrader.slnx
 git clone https://github.com/GedeOke/IflabGrader.git
 cd IflabGrader
 
-# Build and run all 49 unit tests
+# Build and run all 52 unit tests
 dotnet build
 dotnet test
 

@@ -151,11 +151,13 @@ public sealed class PushService
                 if (shouldPushSheet)
                 {
                     var colLetter = new string(entry.TargetCellA1.TakeWhile(char.IsLetter).ToArray());
+                    var cellNote = BuildCellNote(entry, _settings.Grading);
                     sheetUpdates.Add(new GradeCellUpdate(
                         entry.SheetRow,
                         entry.TargetColumnIndex,
                         colLetter,
-                        entry.FinalScore.Value.ToString(CultureInfo.InvariantCulture)));
+                        entry.FinalScore.Value.ToString(CultureInfo.InvariantCulture),
+                        cellNote));
                 }
 
                 pendingAudits.Add((entry, moodleDone));
@@ -215,4 +217,60 @@ public sealed class PushService
 
         return new PushReport(!options.Apply, outcomes, allBlocking);
     }
+
+    public static string? BuildCellNote(GradeDraftEntry entry, GradingSettings grading)
+    {
+        if (!entry.FinalScore.HasValue)
+        {
+            return null;
+        }
+
+        var score = entry.FinalScore.Value;
+        if (score == grading.NonSubmissionScore || score == 0)
+        {
+            var custom = NormalizeSingleLine(entry.Reason);
+            if (!string.IsNullOrWhiteSpace(custom)
+                && !custom.StartsWith("Auto-zero", StringComparison.OrdinalIgnoreCase))
+            {
+                return TruncateNote(custom);
+            }
+
+            return "Tidak mengumpulkan tugas hingga batas waktu.";
+        }
+
+        if (score == grading.PlagiarismScore || score == 1)
+        {
+            if (entry.PlagiarismFlag)
+            {
+                var peers = entry.PlagiarismPeers is { Count: > 0 }
+                    ? $"dengan NPM {string.Join(", ", entry.PlagiarismPeers)}"
+                    : "antar mahasiswa";
+                var reason = NormalizeSingleLine(entry.Reason);
+                var note = string.IsNullOrWhiteSpace(reason)
+                    ? $"Terindikasi plagiat {peers}."
+                    : $"Terindikasi plagiat {peers}. {reason}";
+                return TruncateNote(note);
+            }
+
+            var explanation = NormalizeSingleLine(entry.Feedback);
+            if (string.IsNullOrWhiteSpace(explanation))
+            {
+                explanation = NormalizeSingleLine(entry.Reason);
+            }
+
+            return string.IsNullOrWhiteSpace(explanation)
+                ? "Nilai 1 berdasarkan evaluasi pengerjaan."
+                : TruncateNote(explanation);
+        }
+
+        return null;
+    }
+
+    private static string NormalizeSingleLine(string? text) =>
+        string.IsNullOrWhiteSpace(text)
+            ? string.Empty
+            : string.Join(' ', text.Split(['\r', '\n', '\t'], StringSplitOptions.RemoveEmptyEntries)).Trim();
+
+    private static string TruncateNote(string text, int maxLength = 180) =>
+        text.Length <= maxLength ? text : text[..(maxLength - 3)].TrimEnd() + "...";
 }

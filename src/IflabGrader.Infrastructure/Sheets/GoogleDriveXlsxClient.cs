@@ -113,6 +113,16 @@ public sealed class GoogleDriveXlsxClient
             {
                 cell.Value = u.Value;
             }
+
+            if (!string.IsNullOrWhiteSpace(u.Note))
+            {
+                if (cell.HasComment)
+                {
+                    cell.Clear(XLClearOptions.Comments);
+                }
+
+                cell.CreateComment().AddText(u.Note);
+            }
         }
 
         var output = new MemoryStream();

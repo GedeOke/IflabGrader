@@ -75,5 +75,40 @@ public sealed class SheetLayoutParserTests
         var verifyWs = verifyWb.Worksheet("3IA20");
         Assert.Equal("51424475", verifyWs.Cell(3, 5).GetString());
         Assert.Equal(9, verifyWs.Cell(3, 9).GetValue<int>());
+        Assert.False(verifyWs.Cell(3, 9).HasComment);
+    }
+
+    [Fact]
+    public void ClosedXmlUpdate_WritesCellCommentForZeroAndOneWithoutTouchingOtherCells()
+    {
+        using var wb = new XLWorkbook();
+        var ws = wb.Worksheets.Add("3IA20");
+        ws.Cell(3, 5).Value = "51424475";
+        ws.Cell(3, 9).Value = "";
+        ws.Cell(4, 5).Value = "51424476";
+        ws.Cell(4, 9).Value = "";
+
+        using var input = new MemoryStream();
+        wb.SaveAs(input);
+        input.Position = 0;
+
+        using var updated = GoogleDriveXlsxClient.UpdateWorkbookStream(
+            input,
+            "3IA20",
+            [
+                new GradeCellUpdate(3, 8, "I", "0", "Tidak mengumpulkan tugas hingga batas waktu."),
+                new GradeCellUpdate(4, 8, "I", "1", "Terindikasi plagiat dengan NPM 51424499.")
+            ]);
+
+        using var verifyWb = new XLWorkbook(updated);
+        var verifyWs = verifyWb.Worksheet("3IA20");
+        Assert.Equal("51424475", verifyWs.Cell(3, 5).GetString());
+        Assert.Equal(0, verifyWs.Cell(3, 9).GetValue<int>());
+        Assert.True(verifyWs.Cell(3, 9).HasComment);
+        Assert.Contains("Tidak mengumpulkan", verifyWs.Cell(3, 9).GetComment().Text);
+
+        Assert.Equal(1, verifyWs.Cell(4, 9).GetValue<int>());
+        Assert.True(verifyWs.Cell(4, 9).HasComment);
+        Assert.Contains("51424499", verifyWs.Cell(4, 9).GetComment().Text);
     }
 }

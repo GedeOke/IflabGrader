@@ -73,7 +73,45 @@ public sealed class GoogleSheetsClient
         };
 
         await sheets.Spreadsheets.Values.BatchUpdate(batchReq, fileId).ExecuteAsync(ct);
-        _logger.LogInformation("Updated {Count} cells in native Google Sheet {FileId} tab '{TabName}'.", updates.Count, fileId, tabName);
+
+        var notedUpdates = updates.Where(u => !string.IsNullOrWhiteSpace(u.Note)).ToList();
+        if (notedUpdates.Count > 0)
+        {
+            var metaReq = sheets.Spreadsheets.Get(fileId);
+            metaReq.Fields = "sheets.properties(sheetId,title)";
+            var meta = await metaReq.ExecuteAsync(ct);
+            var targetSheet = ResolveSheetTab(meta.Sheets, gid: null, tabNameOverride: tabName);
+            var sheetId = targetSheet.Properties.SheetId
+                ?? throw new InvalidOperationException($"Worksheet '{tabName}' is missing SheetId.");
+
+            var noteRequests = notedUpdates.Select(u => new Request
+            {
+                UpdateCells = new UpdateCellsRequest
+                {
+                    Start = new GridCoordinate
+                    {
+                        SheetId = sheetId,
+                        RowIndex = u.RowNumber - 1,
+                        ColumnIndex = u.ColumnIndex
+                    },
+                    Rows =
+                    [
+                        new RowData
+                        {
+                            Values = [new CellData { Note = u.Note }]
+                        }
+                    ],
+                    Fields = "note"
+                }
+            }).ToList();
+
+            await sheets.Spreadsheets.BatchUpdate(
+                new BatchUpdateSpreadsheetRequest { Requests = noteRequests },
+                fileId).ExecuteAsync(ct);
+        }
+
+        _logger.LogInformation("Updated {Count} cells ({NoteCount} with notes) in native Google Sheet {FileId} tab '{TabName}'.",
+            updates.Count, notedUpdates.Count, fileId, tabName);
     }
 
     private static Sheet ResolveSheetTab(IList<Sheet> sheets, int? gid, string? tabNameOverride)

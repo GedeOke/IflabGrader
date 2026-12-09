@@ -92,7 +92,7 @@ public sealed class ScanService
             }
 
             var course = SmartCourseMatcher.MatchCourse(
-                sheet.FileTitle, sheet.TabName, sheet.Kelas, courses, entry.CourseIdOverride);
+                sheet.FileTitle, sheet.TabName, sheet.Kelas, courses, entry.CourseIdOverride, entry.CourseName, entry.Kelas);
 
             if (course is null)
             {

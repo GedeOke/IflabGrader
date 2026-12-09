@@ -11,6 +11,8 @@
 
 A `.NET 10` CLI that automates lab assignment grading on the Gunadarma IFLab Moodle portal (`praktikum-iflab.gunadarma.ac.id`) and synchronizes grades to Google Sheets (both native Google Sheets and Google Drive-hosted `.xlsx` workbooks), powered by parallel local AI grading via Antigravity (`agy`).
 
+> **First time using this tool?** Follow the step-by-step Indonesian onboarding guide in [SETUP.md](SETUP.md).
+
 ---
 
 ## Pipeline Overview

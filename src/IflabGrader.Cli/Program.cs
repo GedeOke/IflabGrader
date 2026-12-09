@@ -74,6 +74,7 @@ try
     services.AddSingleton<ScanService>();
     services.AddSingleton<FetchService>();
     services.AddSingleton<ReviewService>();
+    services.AddSingleton<SummaryService>();
     services.AddSingleton<PushService>();
     services.AddSingleton<CleanService>();
 
@@ -89,6 +90,7 @@ try
     root.Subcommands.Add(ScanCommand.Build(provider));
     root.Subcommands.Add(FetchCommand.Build(provider));
     root.Subcommands.Add(ReviewCommand.Build(provider));
+    root.Subcommands.Add(SummaryCommand.Build(provider));
     root.Subcommands.Add(PushCommand.Build(provider));
     root.Subcommands.Add(CleanCommand.Build(provider));
 

@@ -148,4 +148,64 @@ public sealed class WorkspaceRepositoriesTests
             if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true);
         }
     }
+
+    [Fact]
+    public async Task SummaryService_CategorizesNonSubmittersLatePlagiarismAndWritesMarkdown()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), "iflab_summary_" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var settings = new AppSettings
+            {
+                Antigravity = new AntigravitySettings { ProjectName = "ProjSummary", WorkspaceRoot = tempRoot }
+            };
+            var batchRepo = new GradingBatchRepository(settings.Antigravity, settings.Grading, NullLogger<GradingBatchRepository>.Instance);
+            var summarySvc = new SummaryService(batchRepo, settings);
+
+            var manifest = new BatchManifest(
+                "830_3IA20_P2_LA", DateTimeOffset.UtcNow, 830, "SBD 1 | 3IA20", "SBD1", "3IA20",
+                2, AssignmentKind.LaporanAkhir, 1, 2, 3, "Laporan Akhir 2",
+                "f1", "url", "tab", "mime", 3, "LA", 1, 1, 1, 0,
+                [
+                    new BatchStudentManifest(1, "101", "101", "Budi Bolos", 10, "M10", 13, MatchStatus.Verified, StudentWorkStatus.NeedsAutoZero, false, false, null, null, null, null),
+                    new BatchStudentManifest(2, "102", "102", "Siti Telat", 11, "M11", 13, MatchStatus.Verified, StudentWorkStatus.NeedsAiGrading, true, true, "2 hours 15 mins late", "submissions/102.pdf", null, null),
+                    new BatchStudentManifest(3, "103", "103", "Andi Plagiat", 12, "M12", 13, MatchStatus.Verified, StudentWorkStatus.NeedsAiGrading, true, false, null, "submissions/103.pdf", null, null)
+                ]);
+
+            var draft = new GradeDraftFile
+            {
+                BatchId = "830_3IA20_P2_LA",
+                Entries =
+                [
+                    new GradeDraftEntry { UserId = 1, SheetNpm = "101", StudentName = "Budi Bolos", SheetRow = 10, TargetCellA1 = "M10", WorkStatus = StudentWorkStatus.NeedsAutoZero, AutoZero = true, FinalScore = 0, Reason = "Tidak mengumpulkan lewat deadline." },
+                    new GradeDraftEntry { UserId = 2, SheetNpm = "102", StudentName = "Siti Telat", SheetRow = 11, TargetCellA1 = "M11", WorkStatus = StudentWorkStatus.NeedsAiGrading, IsLate = true, RawScore = 9, FinalScore = 8, Reason = "Query benar, dikurangi 1 poin karena terlambat.", Feedback = "Bagus, perhatikan deadline." },
+                    new GradeDraftEntry { UserId = 3, SheetNpm = "103", StudentName = "Andi Plagiat", SheetRow = 12, TargetCellA1 = "M12", WorkStatus = StudentWorkStatus.NeedsAiGrading, PlagiarismFlag = true, PlagiarismPeers = ["104"], RawScore = 8, FinalScore = 1, Reason = "Query identik 100% dengan NPM 104." }
+                ]
+            };
+
+            await batchRepo.SaveBatchAsync(manifest, draft, "", new Dictionary<string, byte[]>(), new Dictionary<string, byte[]>());
+
+            var report = await summarySvc.BuildSummaryAsync(writeMarkdownFile: true);
+
+            Assert.Equal(1, report.BatchCount);
+            Assert.Equal(3, report.TotalStudents);
+            Assert.Single(report.NonSubmitters);
+            Assert.Equal("Budi Bolos", report.NonSubmitters[0].StudentName);
+            Assert.Single(report.LateSubmissions);
+            Assert.Equal("2 hours 15 mins late", report.LateSubmissions[0].LateBy);
+            Assert.Single(report.PlagiarismCases);
+            Assert.Equal(["104"], report.PlagiarismCases[0].PlagiarismPeers);
+            Assert.NotNull(report.SavedMarkdownPath);
+            Assert.True(File.Exists(report.SavedMarkdownPath));
+
+            var md = await File.ReadAllTextAsync(report.SavedMarkdownPath!);
+            Assert.Contains("Budi Bolos", md);
+            Assert.Contains("2 hours 15 mins late", md);
+            Assert.Contains("Query identik 100% dengan NPM 104.", md);
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true);
+        }
+    }
 }

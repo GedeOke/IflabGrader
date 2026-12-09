@@ -2,8 +2,8 @@
 
 [![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?style=flat-square&logo=dotnet)](https://dotnet.microsoft.com/)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20x64-0078D6?style=flat-square)](https://github.com/GedeOke/IflabGrader/releases)
-[![Tests](https://img.shields.io/badge/xUnit-42%20passed-2EA44F?style=flat-square)](#build-from-source)
-[![Release](https://img.shields.io/badge/Release-v1.1.2-0969DA?style=flat-square)](https://github.com/GedeOke/IflabGrader/releases/tag/v1.1.2)
+[![Tests](https://img.shields.io/badge/xUnit-43%20passed-2EA44F?style=flat-square)](#build-from-source)
+[![Release](https://img.shields.io/badge/Release-v1.2.0-0969DA?style=flat-square)](https://github.com/GedeOke/IflabGrader/releases/tag/v1.2.0)
 
 A `.NET 10` CLI that automates lab assignment grading on the Gunadarma IFLab Moodle portal (`praktikum-iflab.gunadarma.ac.id`) and synchronizes grades to Google Sheets (both native Google Sheets and Google Drive-hosted `.xlsx` workbooks), powered by parallel local AI grading via Antigravity (`agy`).
 
@@ -15,7 +15,7 @@ A `.NET 10` CLI that automates lab assignment grading on the Gunadarma IFLab Moo
 flowchart LR
     A["1. Scan<br/>Moodle + Sheets/XLSX"] --> B["2. Fetch<br/>PDFs + Prompts"]
     B --> C["3. Grade<br/>Parallel agy CLI + Auto-Retry"]
-    C --> D["4. Review<br/>Validate Scores & NPM"]
+    C --> D["4. Review + Summary<br/>Validate & Report"]
     D --> E["5. Push<br/>Dry-Run -> Moodle + Sheet"]
     E --> F["6. Clean<br/>Archive Pushed Batches"]
 ```
@@ -31,6 +31,7 @@ flowchart LR
 | **Semester-Agnostic Matching** | Matches Drive titles, tab names, and class tokens to active Moodle courses, classifies `Activity`/`ACT`/`Keaktifan` and `Laporan Akhir`/`LA`, and detects the final meeting `N` from Moodle's `Ujian` section. |
 | **Parallel Antigravity Runner** | Runs headless `agy.exe` per batch in parallel (`MaxConcurrency`, default `3`) with `--disable-slash-commands`, automatic model discovery via `agy models` (`low` for Activity, `medium` for Laporan Akhir, safe fallback to CLI default), live console progress, and automatic per-batch retry (`MaxRetries`, default `1`). Always reads full original `.pdf` submissions so code listing and output screenshots are graded accurately. |
 | **Safe by Default** | `push` and `clean` default to `--dry-run`. Every applied grade is recorded in `push-log.jsonl` for idempotent re-runs with zero double submissions. |
+| **Executive Summary Report** | `summary` renders categorized console tables (non-submitters, late submissions with duration, plagiarism cases with peers, and full un-truncated score reasons) and exports `GRADING_SUMMARY.md` to the workspace. Automatically shown in `auto` before push confirmation. |
 | **Workspace Archiving** | `clean` moves fully pushed batches from `batches/` to `archive/` so weekly workspaces stay uncluttered. |
 | **Split NLog Observability** | Separates concise process logs (`logs/app-YYYY-MM-DD.log`) from verbatim HTTP API audit logs (`logs/api-YYYY-MM-DD.log`). |
 
@@ -58,10 +59,10 @@ IflabGrader.slnx
 ├── src/
 │   ├── IflabGrader.Core/            # AppSettings, domain records, repository interfaces, pure business rules
 │   ├── IflabGrader.Infrastructure/  # Moodle AJAX/HTML repos, Sheets + Drive .xlsx repos, NLog handler, Antigravity runner
-│   ├── IflabGrader.Application/     # ScanService, FetchService, ReviewService, PushService, CleanService
+│   ├── IflabGrader.Application/     # ScanService, FetchService, ReviewService, SummaryService, PushService, CleanService
 │   └── IflabGrader.Cli/             # Spectre.Console interactive menu, System.CommandLine subcommands, DI host, nlog.config
 └── tests/
-    └── IflabGrader.Tests/           # 42 xUnit tests covering rules, parsers, model auto-detection, retry runner, clean service, and logging
+    └── IflabGrader.Tests/           # 43 xUnit tests covering rules, parsers, model auto-detection, summary report, retry runner, clean service, and logging
 ```
 
 ---
@@ -86,7 +87,7 @@ IflabGrader.slnx
 
 ### Option A: Prebuilt Binary (No Build Required)
 
-1. Download `IflabGrader-v1.1.2-win-x64.zip` from [GitHub Releases](https://github.com/GedeOke/IflabGrader/releases).
+1. Download `IflabGrader-v1.2.0-win-x64.zip` from [GitHub Releases](https://github.com/GedeOke/IflabGrader/releases).
 2. Extract to a folder such as `D:\IFLAB\IflabGrader\`:
    ```text
    D:\IFLAB\IflabGrader\
@@ -109,7 +110,7 @@ IflabGrader.slnx
 git clone https://github.com/GedeOke/IflabGrader.git
 cd IflabGrader
 
-# Build and run all 42 unit tests
+# Build and run all 43 unit tests
 dotnet build
 dotnet test
 
@@ -135,6 +136,7 @@ Run `IflabGrader.Cli.exe` with no arguments for the interactive menu, or invoke 
 | `scan [--course ID] [--meeting N]` | Inspects spreadsheets and Moodle to list pending grading work. |
 | `fetch [--course ID] [--meeting N]` | Downloads PDF submissions, saves assignment prompts, and writes batch manifests. |
 | `review [--batch ID] [--allow-npm-mismatch]` | Validates `grades-draft.json` and displays scores, late flags, plagiarism flags, and NPM warnings. |
+| `summary [--batch ID]` | Displays categorized grading summary (non-submitters, late submissions, plagiarism cases, scores & full reasons) in CLI and writes `GRADING_SUMMARY.md`. |
 | `push [--batch ID] [--apply] [--allow-npm-mismatch]` | Simulates (default) or submits grades to Moodle and Google Sheets/Drive `.xlsx`. |
 | `clean [--apply] [--all]` | Previews (default) or moves fully pushed batches from `batches/` into `archive/`. |
 
@@ -145,6 +147,10 @@ IflabGrader.Cli.exe auto --course 830
 # Review and apply grades for a specific batch
 IflabGrader.Cli.exe review --batch 830_3IA20_P1_K --allow-npm-mismatch
 IflabGrader.Cli.exe push --batch 830_3IA20_P1_K --apply --allow-npm-mismatch
+
+# Show categorized grading summary in CLI + write GRADING_SUMMARY.md
+IflabGrader.Cli.exe summary
+IflabGrader.Cli.exe summary --batch 830_3IA20_P1_K
 
 # Archive already-pushed batches
 IflabGrader.Cli.exe clean

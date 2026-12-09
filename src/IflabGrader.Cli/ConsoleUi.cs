@@ -20,19 +20,72 @@ public static class ConsoleUi
         return clean.StartsWith('v') ? clean : $"v{clean}";
     }
 
+    private static readonly string[] LogoPixels =
+    [
+        "WW...WWWWWWW...RR.",
+        "WW..WWWWWWWWW.RRR.",
+        "WW..WW...RR..RRR..",
+        "WW..WW...RRR.RR...",
+        "WW..WW....RRRR....",
+        "WW..WW.....RR.....",
+        "WW..WW............",
+        "WW..WW...WWWWWW...",
+        "WW..WW...WWWWWW...",
+        "WW..WW.......WW...",
+        "WW..WWWWWWWWWWW...",
+        "WW...WWWWWWWWW...."
+    ];
+
+    public static string BuildPixelLogoMarkup()
+    {
+        var lines = new List<string>(LogoPixels.Length / 2);
+        for (var r = 0; r < LogoPixels.Length; r += 2)
+        {
+            var topRow = LogoPixels[r];
+            var botRow = LogoPixels[r + 1];
+            var sb = new System.Text.StringBuilder();
+
+            for (var c = 0; c < topRow.Length; c++)
+            {
+                var t = topRow[c];
+                var b = botRow[c];
+                if (t == '.' && b == '.')
+                {
+                    sb.Append(' ');
+                }
+                else if (t == b)
+                {
+                    sb.Append(t == 'R' ? "[red]█[/]" : "[white]█[/]");
+                }
+                else if (b == '.')
+                {
+                    sb.Append(t == 'R' ? "[red]▀[/]" : "[white]▀[/]");
+                }
+                else if (t == '.')
+                {
+                    sb.Append(b == 'R' ? "[red]▄[/]" : "[white]▄[/]");
+                }
+                else
+                {
+                    var fg = t == 'R' ? "red" : "white";
+                    var bg = b == 'R' ? "red" : "white";
+                    sb.Append($"[{fg} on {bg}]▀[/]");
+                }
+            }
+
+            lines.Add(sb.ToString());
+        }
+
+        return string.Join('\n', lines);
+    }
+
     public static void RenderHeader(string commandName, string assistantName, string detail)
     {
         var grid = new Grid();
         grid.AddColumn(new GridColumn().NoWrap().PadRight(3));
         grid.AddColumn(new GridColumn());
 
-        var logo = string.Join('\n',
-            "[bold white]██  ██████[/]     [red bold]▄█▀[/]",
-            "[bold white]██  ██[/]    [red bold]▀▄ ▄█▀[/]",
-            "[bold white]██  ██[/]     [red bold]▀█▀[/]",
-            "[bold white]██  ██  ██████[/]",
-            "[bold white]██  ██      ██[/]",
-            "[bold white]██  ██████████[/]");
+        var logo = BuildPixelLogoMarkup();
 
         var info = string.Join('\n',
             string.Empty,

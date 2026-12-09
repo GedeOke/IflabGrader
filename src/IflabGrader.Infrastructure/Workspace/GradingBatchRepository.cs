@@ -60,6 +60,7 @@ public sealed class GradingBatchRepository : IGradingBatchRepository
     {
         await EnsureWorkspacePromptsAsync(ct);
 
+        ValidateBatchId(manifest.BatchId);
         var batchDir = Path.Combine(BatchesRoot, manifest.BatchId);
         var soalDir = Path.Combine(batchDir, "soal");
         var subDir = Path.Combine(batchDir, "submissions");
@@ -99,6 +100,16 @@ public sealed class GradingBatchRepository : IGradingBatchRepository
         {
             await File.WriteAllTextAsync(draftPath, JsonSerializer.Serialize(draft, JsonOptions), ct);
         }
+        else
+        {
+            var existingJson = await File.ReadAllTextAsync(draftPath, ct);
+            var existing = JsonSerializer.Deserialize<GradeDraftFile>(existingJson, JsonOptions);
+            if (existing is not null)
+            {
+                var merged = MergeDraftOnRefetch(existing, draft);
+                await File.WriteAllTextAsync(draftPath, JsonSerializer.Serialize(merged, JsonOptions), ct);
+            }
+        }
 
         _logger.LogInformation("Saved batch '{BatchId}' ({PdfCount} PDFs) to {BatchDir}.", manifest.BatchId, studentPdfs.Count, batchDir);
         return batchDir;
@@ -123,6 +134,7 @@ public sealed class GradingBatchRepository : IGradingBatchRepository
 
     public async Task<BatchManifest> LoadBatchManifestAsync(string batchId, CancellationToken ct = default)
     {
+        ValidateBatchId(batchId);
         var path = Path.Combine(BatchesRoot, batchId, "batch-manifest.json");
         var json = await File.ReadAllTextAsync(path, ct);
         return JsonSerializer.Deserialize<BatchManifest>(json, JsonOptions)
@@ -131,6 +143,7 @@ public sealed class GradingBatchRepository : IGradingBatchRepository
 
     public async Task<GradeDraftFile> LoadGradeDraftAsync(string batchId, CancellationToken ct = default)
     {
+        ValidateBatchId(batchId);
         var path = Path.Combine(BatchesRoot, batchId, "grades-draft.json");
         var json = await File.ReadAllTextAsync(path, ct);
         return JsonSerializer.Deserialize<GradeDraftFile>(json, JsonOptions)
@@ -139,6 +152,7 @@ public sealed class GradingBatchRepository : IGradingBatchRepository
 
     public async Task SaveGradeDraftAsync(string batchId, GradeDraftFile draft, CancellationToken ct = default)
     {
+        ValidateBatchId(batchId);
         draft.UpdatedAt = DateTimeOffset.UtcNow;
         var path = Path.Combine(BatchesRoot, batchId, "grades-draft.json");
         await File.WriteAllTextAsync(path, JsonSerializer.Serialize(draft, JsonOptions), ct);
@@ -148,6 +162,7 @@ public sealed class GradingBatchRepository : IGradingBatchRepository
     public Task<string> ArchiveBatchAsync(string batchId, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
+        ValidateBatchId(batchId);
         var sourceDir = Path.Combine(BatchesRoot, batchId);
         if (!Directory.Exists(sourceDir))
         {
@@ -169,10 +184,68 @@ public sealed class GradingBatchRepository : IGradingBatchRepository
         return Task.FromResult(destDir);
     }
 
+    private static readonly HashSet<string> ReservedDeviceNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "CON", "PRN", "AUX", "NUL",
+        "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"
+    };
+
+    public static void ValidateBatchId(string batchId)
+    {
+        if (string.IsNullOrWhiteSpace(batchId)
+            || batchId.Contains("..", StringComparison.Ordinal)
+            || batchId.Contains('/')
+            || batchId.Contains('\\')
+            || batchId.Contains(':')
+            || Path.IsPathRooted(batchId))
+        {
+            throw new ArgumentException($"Invalid batchId '{batchId}': path traversal or path separators are not allowed.", nameof(batchId));
+        }
+    }
+
+    private static GradeDraftFile MergeDraftOnRefetch(GradeDraftFile existing, GradeDraftFile fresh)
+    {
+        var existingByRow = existing.Entries.ToDictionary(e => e.SheetRow);
+        var mergedEntries = new List<GradeDraftEntry>(fresh.Entries.Count);
+
+        foreach (var freshEntry in fresh.Entries)
+        {
+            if (existingByRow.TryGetValue(freshEntry.SheetRow, out var prev)
+                && prev.FinalScore.HasValue
+                && prev.WorkStatus == freshEntry.WorkStatus)
+            {
+                mergedEntries.Add(prev);
+            }
+            else
+            {
+                mergedEntries.Add(freshEntry);
+            }
+        }
+
+        return new GradeDraftFile
+        {
+            BatchId = fresh.BatchId,
+            UpdatedAt = DateTimeOffset.UtcNow,
+            Entries = mergedEntries
+        };
+    }
+
     public static string SanitizeFileName(string name)
     {
         var invalid = Path.GetInvalidFileNameChars();
-        var cleaned = new string(name.Select(ch => invalid.Contains(ch) ? '_' : ch).ToArray());
-        return string.IsNullOrWhiteSpace(cleaned) ? "file.bin" : cleaned;
+        var cleaned = new string(name.Select(ch => invalid.Contains(ch) ? '_' : ch).ToArray()).Trim();
+        if (string.IsNullOrWhiteSpace(cleaned) || cleaned is "." or "..")
+        {
+            return "file.bin";
+        }
+
+        var stem = Path.GetFileNameWithoutExtension(cleaned);
+        if (ReservedDeviceNames.Contains(stem))
+        {
+            cleaned = "_" + cleaned;
+        }
+
+        return cleaned;
     }
 }

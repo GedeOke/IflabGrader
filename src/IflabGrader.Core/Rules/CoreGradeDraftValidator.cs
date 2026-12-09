@@ -18,8 +18,27 @@ public static class CoreGradeDraftValidator
             issues.Add(new ValidationIssue("*", "*", $"BatchId mismatch: manifest='{manifest.BatchId}', draft='{draft.BatchId}'.", true));
         }
 
+        var manifestByRow = manifest.Students.ToDictionary(s => s.SheetRow);
+
         foreach (var entry in draft.Entries)
         {
+            if (manifestByRow.Count > 0)
+            {
+                if (!manifestByRow.TryGetValue(entry.SheetRow, out var expected))
+                {
+                    issues.Add(new ValidationIssue(entry.SheetNpm, entry.StudentName, $"SheetRow {entry.SheetRow} does not exist in batch-manifest.json (possible draft tampering).", true));
+                    continue;
+                }
+
+                if (expected.UserId != entry.UserId
+                    || !string.Equals(expected.TargetCellA1, entry.TargetCellA1, StringComparison.OrdinalIgnoreCase)
+                    || expected.TargetColumnIndex != entry.TargetColumnIndex)
+                {
+                    issues.Add(new ValidationIssue(entry.SheetNpm, entry.StudentName, $"Draft identity/target cell was modified (expected userId={expected.UserId}, cell={expected.TargetCellA1}; got userId={entry.UserId}, cell={entry.TargetCellA1}).", true));
+                    continue;
+                }
+            }
+
             if (entry.WorkStatus is StudentWorkStatus.AlreadyGraded or StudentWorkStatus.AwaitingDeadline)
             {
                 continue;

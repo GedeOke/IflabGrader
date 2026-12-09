@@ -43,7 +43,7 @@ public static class QuickOverrideHelper
 
                     var npm = !string.IsNullOrWhiteSpace(e.SheetNpm) ? e.SheetNpm : (e.MoodleNpm ?? "-");
                     var scoreText = e.FinalScore?.ToString() ?? "-";
-                    var label = $"[{bid}] {npm} - {e.StudentName} (Final: {scoreText})";
+                    var label = Markup.Escape($"[{bid}] {npm} - {e.StudentName} (Final: {scoreText})");
                     entries.Add((bid, draft, e, label));
                 }
             }
@@ -84,6 +84,15 @@ public static class QuickOverrideHelper
                     .AllowEmpty()).Trim();
 
             target.Entry.FinalScore = newScore;
+            if (newScore == settings.Grading.NonSubmissionScore)
+            {
+                target.Entry.AutoZero = true;
+            }
+            else if (target.Entry.AutoZero)
+            {
+                target.Entry.AutoZero = false;
+            }
+
             if (newScore > settings.Grading.PlagiarismScore && target.Entry.PlagiarismFlag)
             {
                 var clearPlag = AnsiConsole.Confirm("Cabut flag plagiat untuk mahasiswa ini?", defaultValue: true);

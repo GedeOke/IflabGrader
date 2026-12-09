@@ -62,21 +62,23 @@ public static class ReviewCommand
                 var finalText = e.FinalScore.HasValue
                     ? (e.PlagiarismFlag ? $"[red bold]{e.FinalScore}[/]" : $"[green bold]{e.FinalScore}[/]")
                     : "[grey]-[/]";
+                var peers = e.PlagiarismPeers ?? [];
+                var feedback = e.Feedback ?? string.Empty;
                 var plagText = e.PlagiarismFlag
-                    ? $"[red]YA ({Markup.Escape(string.Join(",", e.PlagiarismPeers))})[/]"
+                    ? $"[red]YA ({Markup.Escape(string.Join(",", peers))})[/]"
                     : "[grey]Tidak[/]";
 
                 table.AddRow(
-                    Markup.Escape(e.SheetNpm),
-                    Markup.Escape(e.StudentName),
+                    Markup.Escape(e.SheetNpm ?? string.Empty),
+                    Markup.Escape(e.StudentName ?? string.Empty),
                     ConsoleUi.FormatMatchStatus(e.MatchStatus),
                     ConsoleUi.FormatWorkStatus(e.WorkStatus),
                     e.RawScore?.ToString() ?? "-",
                     e.IsLate ? "[yellow]Ya[/]" : "[grey]Tidak[/]",
                     plagText,
                     finalText,
-                    Markup.Escape(e.TargetCellA1),
-                    Markup.Escape(e.Feedback.Length > 45 ? e.Feedback[..45] + "..." : e.Feedback));
+                    Markup.Escape(e.TargetCellA1 ?? string.Empty),
+                    Markup.Escape(feedback.Length > 45 ? feedback[..45] + "..." : feedback));
             }
 
             AnsiConsole.Write(table);

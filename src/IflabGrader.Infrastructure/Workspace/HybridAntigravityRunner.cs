@@ -328,21 +328,41 @@ public sealed class HybridAntigravityRunner : IAntigravityRunner
         };
 
         proc.Start();
-        var stdoutTask = proc.StandardOutput.ReadToEndAsync(ct);
-        var stderrTask = proc.StandardError.ReadToEndAsync(ct);
-        await proc.WaitForExitAsync(ct);
+        try
+        {
+            var stdoutTask = proc.StandardOutput.ReadToEndAsync(ct);
+            var stderrTask = proc.StandardError.ReadToEndAsync(ct);
+            await proc.WaitForExitAsync(ct);
 
-        var stdout = (await stdoutTask).Trim();
-        var stderr = (await stderrTask).Trim();
-        return (proc.ExitCode, stdout, stderr);
+            var stdout = (await stdoutTask).Trim();
+            var stderr = (await stderrTask).Trim();
+            return (proc.ExitCode, stdout, stderr);
+        }
+        catch (OperationCanceledException)
+        {
+            try
+            {
+                if (!proc.HasExited)
+                {
+                    proc.Kill(entireProcessTree: true);
+                }
+            }
+            catch
+            {
+                // Best-effort cleanup of timed-out child process tree.
+            }
+
+            throw;
+        }
     }
 
     private static bool HasPendingAiEntries(string projectRoot, string batchId)
     {
-        var draftPath = Path.Combine(projectRoot, "batches", batchId, "grades-draft.json");
+        var batchDir = Path.Combine(projectRoot, "batches", batchId);
+        var draftPath = Path.Combine(batchDir, "grades-draft.json");
         if (!File.Exists(draftPath))
         {
-            return false;
+            return Directory.Exists(batchDir);
         }
 
         try

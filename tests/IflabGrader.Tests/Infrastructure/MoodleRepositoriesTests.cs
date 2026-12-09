@@ -180,4 +180,62 @@ public sealed class MoodleRepositoriesTests
         Assert.Contains("https://praktikum-iflab.gunadarma.ac.id/pluginfile.php/74386/mod_assign/intro/product.png", meta.IntroAttachmentUrls);
         Assert.Contains("https://praktikum-iflab.gunadarma.ac.id/pluginfile.php/74386/mod_assign/introattachment/0/soal.pdf", meta.IntroAttachmentUrls);
     }
+
+    [Fact]
+    public async Task SessionManager_PersistsRestoresAndAutoReloginsOnHtmlLoginRedirect()
+    {
+        var tempFile = Path.Combine(Path.GetTempPath(), $"iflab_session_{Guid.NewGuid():N}.json");
+        try
+        {
+            var loginPosts = 0;
+            var viewGets = 0;
+            var handler = new SequencedHttpHandler((req, _) =>
+            {
+                var url = req.RequestUri!.ToString();
+                if (url.Contains("/login/index.php") && req.Method == HttpMethod.Get)
+                    return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("<input name=\"logintoken\" value=\"tok1\" />") };
+                if (url.Contains("/login/index.php") && req.Method == HttpMethod.Post)
+                {
+                    loginPosts++;
+                    return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent($"{{\"sesskey\":\"sess_{loginPosts}\"}}") };
+                }
+                if (url.Contains("/mod/assign/view.php"))
+                {
+                    viewGets++;
+                    // First HTML call simulates expired session returning login page; second returns real page
+                    var body = viewGets == 1
+                        ? "<input name=\"logintoken\" value=\"expired\" />"
+                        : "<h1>Activity 1</h1>";
+                    return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body) };
+                }
+                return new HttpResponseMessage(HttpStatusCode.NotFound);
+            });
+
+            var settings = CreateSettings();
+            settings.SessionCachePath = tempFile;
+
+            using var http = new HttpClient(handler);
+            var cookies1 = new CookieContainer();
+            var session1 = new MoodleSessionManager(http, settings, NullLogger<MoodleSessionManager>.Instance, cookies1);
+            var key1 = await session1.EnsureAuthenticatedAsync();
+            Assert.Equal("sess_1", key1);
+            Assert.True(File.Exists(tempFile));
+
+            // Second manager restores cached session without calling login POST again
+            var cookies2 = new CookieContainer();
+            var session2 = new MoodleSessionManager(http, settings, NullLogger<MoodleSessionManager>.Instance, cookies2);
+            var restoredKey = await session2.EnsureAuthenticatedAsync();
+            Assert.Equal("sess_1", restoredKey);
+            Assert.Equal(1, loginPosts);
+
+            // Expired HTML redirect triggers automatic re-login and retry
+            var html = await session2.GetAuthenticatedStringAsync(session2.BuildUri("/mod/assign/view.php", "id=100"));
+            Assert.Contains("Activity 1", html);
+            Assert.Equal(2, loginPosts);
+        }
+        finally
+        {
+            if (File.Exists(tempFile)) File.Delete(tempFile);
+        }
+    }
 }

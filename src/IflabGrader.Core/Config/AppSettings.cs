@@ -15,6 +15,7 @@ public sealed class MoodleSettings
     public string BaseUrl { get; set; } = string.Empty;
     public string Username { get; set; } = string.Empty;
     public string Password { get; set; } = string.Empty;
+    public string SessionCachePath { get; set; } = "secrets/moodle-session.json";
     public MoodleEndpoints Endpoints { get; set; } = new();
 }
 

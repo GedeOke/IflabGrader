@@ -91,7 +91,15 @@ public sealed class PushService
                     continue;
                 }
 
-                var alreadyPushed = !options.Force && await _auditRepo.IsAlreadyPushedAsync(manifest.AssignId, entry.UserId.Value, ct);
+                var shouldPushMoodle = !options.SheetsOnly && entry.WorkStatus != StudentWorkStatus.SyncToSheetOnly;
+                var shouldPushSheet = !options.MoodleOnly;
+
+                var alreadyPushed = !options.Force && await _auditRepo.IsAlreadyPushedAsync(
+                    manifest.AssignId,
+                    entry.UserId.Value,
+                    ct,
+                    requireMoodle: shouldPushMoodle,
+                    requireSheet: shouldPushSheet);
                 if (alreadyPushed)
                 {
                     outcomes.Add(new PushItemOutcome(
@@ -99,9 +107,6 @@ public sealed class PushService
                         false, false, "Skipped (already pushed)"));
                     continue;
                 }
-
-                var shouldPushMoodle = !options.SheetsOnly && entry.WorkStatus != StudentWorkStatus.SyncToSheetOnly;
-                var shouldPushSheet = !options.MoodleOnly;
 
                 if (!options.Apply)
                 {
@@ -114,14 +119,32 @@ public sealed class PushService
                 var moodleDone = false;
                 if (shouldPushMoodle)
                 {
-                    await _gradingRepo.SubmitGradeAsync(
-                        manifest.AssignId,
-                        manifest.ContextId,
-                        entry.UserId.Value,
-                        entry.FinalScore.Value,
-                        entry.Feedback,
-                        _settings.Grading.SendStudentNotifications,
-                        ct);
+                    var alreadyMoodle = !options.Force && await _auditRepo.IsAlreadyPushedAsync(
+                        manifest.AssignId, entry.UserId.Value, ct, requireMoodle: true, requireSheet: false);
+                    if (!alreadyMoodle)
+                    {
+                        await _gradingRepo.SubmitGradeAsync(
+                            manifest.AssignId,
+                            manifest.ContextId,
+                            entry.UserId.Value,
+                            entry.FinalScore.Value,
+                            entry.Feedback ?? string.Empty,
+                            _settings.Grading.SendStudentNotifications,
+                            ct);
+                        await _auditRepo.AppendAsync(new PushAuditEntry(
+                            DateTimeOffset.UtcNow,
+                            id,
+                            manifest.CourseId,
+                            manifest.AssignId,
+                            entry.UserId.Value,
+                            entry.SheetNpm,
+                            entry.StudentName,
+                            entry.FinalScore.Value,
+                            entry.TargetCellA1,
+                            MoodlePushed: true,
+                            SheetPushed: false), ct);
+                    }
+
                     moodleDone = true;
                 }
 
@@ -164,21 +187,24 @@ public sealed class PushService
 
                 foreach (var (entry, moodleDone) in pendingAudits)
                 {
-                    await _auditRepo.AppendAsync(new PushAuditEntry(
-                        DateTimeOffset.UtcNow,
-                        id,
-                        manifest.CourseId,
-                        manifest.AssignId,
-                        entry.UserId!.Value,
-                        entry.SheetNpm,
-                        entry.StudentName,
-                        entry.FinalScore!.Value,
-                        entry.TargetCellA1,
-                        moodleDone,
-                        sheetDone), ct);
+                    if (sheetDone)
+                    {
+                        await _auditRepo.AppendAsync(new PushAuditEntry(
+                            DateTimeOffset.UtcNow,
+                            id,
+                            manifest.CourseId,
+                            manifest.AssignId,
+                            entry.UserId!.Value,
+                            entry.SheetNpm,
+                            entry.StudentName,
+                            entry.FinalScore!.Value,
+                            entry.TargetCellA1,
+                            moodleDone,
+                            SheetPushed: true), ct);
+                    }
 
                     outcomes.Add(new PushItemOutcome(
-                        id, entry.SheetNpm, entry.StudentName, entry.FinalScore.Value, entry.TargetCellA1,
+                        id, entry.SheetNpm, entry.StudentName, entry.FinalScore!.Value, entry.TargetCellA1,
                         moodleDone, sheetDone, "Pushed"));
                 }
             }

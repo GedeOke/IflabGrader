@@ -60,7 +60,12 @@ public interface IGradingBatchRepository
 
 public interface IAuditLogRepository
 {
-    Task<bool> IsAlreadyPushedAsync(int assignId, int userId, CancellationToken ct = default);
+    Task<bool> IsAlreadyPushedAsync(
+        int assignId,
+        int userId,
+        CancellationToken ct = default,
+        bool requireMoodle = true,
+        bool requireSheet = true);
     Task AppendAsync(PushAuditEntry entry, CancellationToken ct = default);
 }
 

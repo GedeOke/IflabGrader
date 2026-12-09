@@ -54,7 +54,8 @@ public sealed class CleanService
             var pushedCount = 0;
             foreach (var entry in actionable)
             {
-                if (entry.UserId.HasValue && await _auditRepo.IsAlreadyPushedAsync(manifest.AssignId, entry.UserId.Value, ct))
+                var requireMoodle = entry.WorkStatus != StudentWorkStatus.SyncToSheetOnly;
+                if (entry.UserId.HasValue && await _auditRepo.IsAlreadyPushedAsync(manifest.AssignId, entry.UserId.Value, ct, requireMoodle: requireMoodle, requireSheet: true))
                 {
                     pushedCount++;
                 }

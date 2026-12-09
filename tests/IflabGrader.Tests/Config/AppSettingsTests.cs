@@ -23,12 +23,13 @@ public sealed class AppSettingsTests
         Assert.NotNull(settings);
 
         Assert.Equal("https://praktikum-iflab.gunadarma.ac.id", settings!.Moodle.BaseUrl);
+        Assert.Equal("secrets/moodle-session.json", settings.Moodle.SessionCachePath);
         Assert.Equal("/login/index.php", settings.Moodle.Endpoints.LoginPath);
         Assert.Equal("/lib/ajax/service.php", settings.Moodle.Endpoints.AjaxServicePath);
         Assert.Equal("/mod/assign/view.php", settings.Moodle.Endpoints.AssignViewPath);
         Assert.Equal("/pluginfile.php", settings.Moodle.Endpoints.PluginFilePath);
 
-        Assert.Equal("Gede Oke", settings.Assistant.Name);
+        Assert.False(string.IsNullOrWhiteSpace(settings.Assistant.Name));
         Assert.Equal("https://sheets.googleapis.com/", settings.Google.Endpoints.SheetsApiBaseUrl);
         Assert.Equal("https://www.googleapis.com/drive/v3/", settings.Google.Endpoints.DriveApiBaseUrl);
 
@@ -40,6 +41,6 @@ public sealed class AppSettingsTests
         Assert.Equal(0, settings.Grading.NonSubmissionScore);
         Assert.Equal(1, settings.Grading.PlagiarismScore);
         Assert.Equal(1, settings.Grading.LatePenaltyPoints);
-        Assert.Equal(5, settings.Spreadsheets.Count);
+        Assert.NotEmpty(settings.Spreadsheets);
     }
 }

@@ -24,13 +24,11 @@ public sealed class MoodleAssignmentRepository : IMoodleAssignmentRepository
 
     public async Task<AssignmentMetadata> GetAssignmentMetadataAsync(int cmId, CancellationToken ct = default)
     {
-        await _session.EnsureAuthenticatedAsync(false, ct);
-
         var viewUri = _session.BuildUri(_session.Settings.Endpoints.AssignViewPath, $"id={cmId}");
         var graderUri = _session.BuildUri(_session.Settings.Endpoints.AssignViewPath, $"id={cmId}&action=grader");
 
-        var viewHtml = await _session.HttpClient.GetStringAsync(viewUri, ct);
-        var graderHtml = await _session.HttpClient.GetStringAsync(graderUri, ct);
+        var viewHtml = await _session.GetAuthenticatedStringAsync(viewUri, ct);
+        var graderHtml = await _session.GetAuthenticatedStringAsync(graderUri, ct);
 
         var (assignId, contextId) = MoodleHtmlParser.ExtractGraderIds(graderHtml);
         var metadata = await MoodleHtmlParser.ParseAssignmentViewAsync(
@@ -76,17 +74,13 @@ public sealed class MoodleAssignmentRepository : IMoodleAssignmentRepository
 
     public async Task<IReadOnlyDictionary<int, GradingTableRow>> GetGradingTableSnapshotAsync(int cmId, CancellationToken ct = default)
     {
-        await _session.EnsureAuthenticatedAsync(false, ct);
-        var uri = _session.BuildUri(_session.Settings.Endpoints.AssignViewPath, $"id={cmId}&action=grading");
-        var html = await _session.HttpClient.GetStringAsync(uri, ct);
+        var uri = _session.BuildUri(_session.Settings.Endpoints.AssignViewPath, $"id={cmId}&action=grading&perpage=-1");
+        var html = await _session.GetAuthenticatedStringAsync(uri, ct);
         return await MoodleHtmlParser.ParseGradingTableAsync(html, _session.Settings.BaseUrl, ct);
     }
 
     public async Task<byte[]> DownloadFileAsync(string url, CancellationToken ct = default)
     {
-        await _session.EnsureAuthenticatedAsync(false, ct);
-        var resp = await _session.HttpClient.GetAsync(url, ct);
-        resp.EnsureSuccessStatusCode();
-        return await resp.Content.ReadAsByteArrayAsync(ct);
+        return await _session.GetAuthenticatedBytesAsync(new Uri(url), ct);
     }
 }

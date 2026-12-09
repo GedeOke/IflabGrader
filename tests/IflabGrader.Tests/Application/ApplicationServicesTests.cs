@@ -48,8 +48,12 @@ public sealed class ApplicationServicesTests
     private sealed class FakeAuditRepo : IAuditLogRepository
     {
         public List<PushAuditEntry> Entries { get; } = [];
-        public Task<bool> IsAlreadyPushedAsync(int assignId, int userId, CancellationToken ct = default) =>
-            Task.FromResult(Entries.Any(e => e.AssignId == assignId && e.UserId == userId && e.MoodlePushed && e.SheetPushed));
+        public Task<bool> IsAlreadyPushedAsync(int assignId, int userId, CancellationToken ct = default, bool requireMoodle = true, bool requireSheet = true)
+        {
+            var m = Entries.Any(e => e.AssignId == assignId && e.UserId == userId && e.MoodlePushed);
+            var s = Entries.Any(e => e.AssignId == assignId && e.UserId == userId && e.SheetPushed);
+            return Task.FromResult((!requireMoodle || m) && (!requireSheet || s));
+        }
         public Task AppendAsync(PushAuditEntry entry, CancellationToken ct = default)
         {
             Entries.Add(entry);
@@ -124,10 +128,12 @@ public sealed class ApplicationServicesTests
         Assert.False(applied.IsDryRun);
         Assert.Single(gradingRepo.Submitted);
         Assert.Single(sheetRepo.Updates);
-        Assert.Single(auditRepo.Entries);
+        Assert.Contains(auditRepo.Entries, e => e.MoodlePushed && e.SheetPushed);
+        var auditCountAfterApply = auditRepo.Entries.Count;
 
         var secondRun = await svc.PushAsync(new PushOptions(Apply: true));
         Assert.Single(gradingRepo.Submitted);
+        Assert.Equal(auditCountAfterApply, auditRepo.Entries.Count);
         Assert.Contains("Skipped", secondRun.Items[0].Status);
     }
 }

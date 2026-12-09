@@ -197,13 +197,28 @@ public sealed class SummaryService
         var hasFeedback = !string.IsNullOrWhiteSpace(item.Feedback);
         var hasReason = !string.IsNullOrWhiteSpace(item.Reason);
 
+        string combined;
         if (hasReason && hasFeedback && !string.Equals(item.Reason.Trim(), item.Feedback.Trim(), StringComparison.OrdinalIgnoreCase))
         {
-            return $"{item.Reason.Trim()} | Feedback: {item.Feedback.Trim()}";
+            combined = $"{item.Reason.Trim()} ; Feedback: {item.Feedback.Trim()}";
+        }
+        else if (hasReason)
+        {
+            combined = item.Reason.Trim();
+        }
+        else if (hasFeedback)
+        {
+            combined = item.Feedback.Trim();
+        }
+        else
+        {
+            return "-";
         }
 
-        if (hasReason) return item.Reason.Trim();
-        if (hasFeedback) return item.Feedback.Trim();
-        return "-";
+        return combined
+            .Replace("\r\n", " ", StringComparison.Ordinal)
+            .Replace("\n", " ", StringComparison.Ordinal)
+            .Replace("\r", " ", StringComparison.Ordinal)
+            .Replace("|", "/", StringComparison.Ordinal);
     }
 }

@@ -1,4 +1,6 @@
 using ClosedXML.Excel;
+using Google.Apis.Download;
+using Google.Apis.Upload;
 using IflabGrader.Core.Domain;
 using Microsoft.Extensions.Logging;
 
@@ -23,7 +25,11 @@ public sealed class GoogleDriveXlsxClient
     {
         using var drive = await _auth.CreateDriveServiceAsync(ct);
         using var ms = new MemoryStream();
-        await drive.Files.Get(fileId).DownloadAsync(ms, ct);
+        var dl = await drive.Files.Get(fileId).DownloadAsync(ms, ct);
+        if (dl.Status != DownloadStatus.Completed || dl.Exception is not null)
+        {
+            throw new InvalidOperationException($"Failed downloading Drive .xlsx '{fileId}' (status={dl.Status}).", dl.Exception);
+        }
         ms.Position = 0;
 
         var result = ReadWorkbookStream(ms, tabNameOverride);
@@ -44,7 +50,11 @@ public sealed class GoogleDriveXlsxClient
 
         using var drive = await _auth.CreateDriveServiceAsync(ct);
         using var downloadStream = new MemoryStream();
-        await drive.Files.Get(fileId).DownloadAsync(downloadStream, ct);
+        var dl = await drive.Files.Get(fileId).DownloadAsync(downloadStream, ct);
+        if (dl.Status != DownloadStatus.Completed || dl.Exception is not null)
+        {
+            throw new InvalidOperationException($"Failed downloading Drive .xlsx '{fileId}' before update (status={dl.Status}).", dl.Exception);
+        }
         downloadStream.Position = 0;
 
         using var updatedStream = UpdateWorkbookStream(downloadStream, tabName, updates);
@@ -52,9 +62,9 @@ public sealed class GoogleDriveXlsxClient
         var uploadReq = drive.Files.Update(metadata, fileId, updatedStream, XlsxMimeType);
         var uploadResult = await uploadReq.UploadAsync(ct);
 
-        if (uploadResult.Exception is not null)
+        if (uploadResult.Status != UploadStatus.Completed || uploadResult.Exception is not null)
         {
-            throw new InvalidOperationException($"Failed uploading updated .xlsx '{fileId}' to Google Drive.", uploadResult.Exception);
+            throw new InvalidOperationException($"Failed uploading updated .xlsx '{fileId}' to Google Drive (status={uploadResult.Status}).", uploadResult.Exception);
         }
 
         _logger.LogInformation("Updated {Count} cells in Drive .xlsx {FileId} tab '{TabName}'.", updates.Count, fileId, tabName);

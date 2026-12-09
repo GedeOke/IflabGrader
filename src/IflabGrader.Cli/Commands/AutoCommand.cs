@@ -37,13 +37,22 @@ public static class AutoCommand
         int? courseId,
         int? meeting,
         bool allowMismatch,
-        CancellationToken ct)
+        CancellationToken ct,
+        ScanScopeOverride? scopeOverride = null,
+        string headerCommandName = "auto")
     {
         var settings = services.GetRequiredService<AppSettings>();
         var fetchSvc = services.GetRequiredService<FetchService>();
         var reviewSvc = services.GetRequiredService<ReviewService>();
 
-        ConsoleUi.RenderHeader("auto", settings.Assistant.Name, $"Pipeline 1-Klik | Project: {settings.Antigravity.ProjectName}");
+        var assistantLabel = scopeOverride is not null
+            ? $"{scopeOverride.AssistantName} (Backup oleh {settings.Assistant.Name})"
+            : settings.Assistant.Name;
+        var subtitle = scopeOverride is not null
+            ? $"Backup Asisten | Project: {settings.Antigravity.ProjectName}"
+            : $"Pipeline 1-Klik | Project: {settings.Antigravity.ProjectName}";
+
+        ConsoleUi.RenderHeader(headerCommandName, assistantLabel, subtitle);
 
         // 1. Scan + Fetch
         FetchReport fetchReport = null!;
@@ -51,7 +60,7 @@ public static class AutoCommand
             .Spinner(Spinner.Known.Line)
             .StartAsync("Tahap 1/4: Scan Moodle & Spreadsheet lalu unduh PDF submission...", async _ =>
             {
-                fetchReport = await fetchSvc.FetchAsync(courseId, meeting, ct);
+                fetchReport = await fetchSvc.FetchAsync(courseId, meeting, ct, scopeOverride);
             });
 
         ConsoleUi.RenderWarnings(fetchReport.Warnings);

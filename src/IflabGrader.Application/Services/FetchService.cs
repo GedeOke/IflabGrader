@@ -44,9 +44,10 @@ public sealed class FetchService
     public async Task<FetchReport> FetchAsync(
         int? courseIdFilter = null,
         int? meetingFilter = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        ScanScopeOverride? scopeOverride = null)
     {
-        var scan = await _scanService.ScanAsync(courseIdFilter, meetingFilter, ct);
+        var scan = await _scanService.ScanAsync(courseIdFilter, meetingFilter, ct, scopeOverride);
         await _batchRepo.EnsureWorkspacePromptsAsync(ct);
 
         var fetched = new List<FetchedBatchSummary>();

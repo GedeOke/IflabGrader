@@ -1,4 +1,5 @@
 using IflabGrader.Application.Services;
+using IflabGrader.Cli.Commands;
 using IflabGrader.Core.Config;
 using IflabGrader.Core.Domain;
 using IflabGrader.Core.Repositories;
@@ -174,5 +175,22 @@ public sealed class ApplicationServicesTests
 
         Assert.NotNull(matched);
         Assert.Equal(830, matched!.Id);
+    }
+
+    [Fact]
+    public void BackupCommand_ParsesMeetingsAndBuildsSafeBackupPrefix()
+    {
+        var single = BackupCommand.ParseMeetingList("2");
+        var list = BackupCommand.ParseMeetingList("1, 3, 5");
+        var range = BackupCommand.ParseMeetingList("2-4");
+        var empty = BackupCommand.ParseMeetingList("");
+
+        Assert.Equal([2], single.OrderBy(x => x));
+        Assert.Equal([1, 3, 5], list.OrderBy(x => x));
+        Assert.Equal([2, 3, 4], range.OrderBy(x => x));
+        Assert.Empty(empty);
+
+        Assert.Equal("backup_budi_santoso_", BackupCommand.BuildBackupPrefix("Budi Santoso"));
+        Assert.Equal("backup_asisten_", BackupCommand.BuildBackupPrefix("   "));
     }
 }

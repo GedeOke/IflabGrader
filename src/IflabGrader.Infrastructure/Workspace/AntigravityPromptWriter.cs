@@ -17,7 +17,7 @@ public static class AntigravityPromptWriter
             ## Aturan Wajib
             1. Skala nilai objektif adalah `{grading.MinScore}` sampai `{grading.MaxScore}` untuk Moodle maupun spreadsheet.
             2. Mahasiswa yang tidak mengumpulkan (`auto_zero: true`) wajib tetap bernilai `{grading.NonSubmissionScore}`.
-            3. Khusus batch `LaporanAkhir`, bandingkan logika, kode, query, dan struktur antar seluruh PDF dalam folder `submissions/` batch tersebut. Jika terindikasi plagiat atau logika identik, set `plagiarism_flag: true`, isi `plagiarism_peers` dengan NPM terkait, dan set `final_score: {grading.PlagiarismScore}`.
+            3. Khusus batch `LaporanAkhir`, bandingkan logika, kode, query, dan struktur antar seluruh PDF dalam folder `submissions/` (termasuk folder `submissions/reference/` jika tersedia sebagai pembanding lintas hari). Jika terindikasi plagiat atau logika identik, set `plagiarism_flag: true`, isi `plagiarism_peers` dengan NPM terkait, dan set `final_score: {grading.PlagiarismScore}` (jangan mengubah nilai entry `AlreadyGraded`).
             4. Jika `is_late: true` dan bukan plagiat, hitung `final_score = max({grading.MinScoreAfterPenalty}, raw_score - {grading.LatePenaltyPoints})`.
             5. Jangan pernah mengubah field identitas (`userId`, `sheetNpm`, `moodleNpm`, `studentName`, `sheetRow`, `targetCellA1`, `targetColumnIndex`, `matchStatus`).
             6. Tulis hasil penilaian langsung ke `grades-draft.json` dengan JSON valid dan feedback singkat yang jelas dalam bahasa Indonesia.

@@ -69,6 +69,8 @@ public sealed class FetchService
             }
 
             var studentPdfs = new Dictionary<string, byte[]>();
+            var referencePdfs = new Dictionary<string, byte[]>();
+            var hasAiGrading = batch.Students.Any(s => s.Status == StudentWorkStatus.NeedsAiGrading);
             var manifestStudents = new List<BatchStudentManifest>();
             var draftEntries = new List<GradeDraftEntry>();
 
@@ -88,6 +90,22 @@ public sealed class FetchService
 
                     studentPdfs[localFileName] = await _assignRepo.DownloadFileAsync(file.DownloadUrl, ct);
                     pdfRelPath = $"submissions/{localFileName}";
+                }
+                else if (batch.Kind == AssignmentKind.LaporanAkhir &&
+                         hasAiGrading &&
+                         st.Status is StudentWorkStatus.AlreadyGraded or StudentWorkStatus.SyncToSheetOnly &&
+                         st.GradingTable is not null &&
+                         st.GradingTable.SubmissionFiles.Count > 0)
+                {
+                    var file = st.GradingTable.SubmissionFiles[0];
+                    var npmPrefix = st.Match.MoodleNpm ?? st.SheetRow.Npm;
+                    var safeName = st.SheetRow.StudentName.Replace(" ", "_");
+                    var ext = Path.GetExtension(file.FileName);
+                    if (string.IsNullOrWhiteSpace(ext)) ext = ".pdf";
+                    var localFileName = $"{npmPrefix}_{safeName}{ext}";
+
+                    referencePdfs[localFileName] = await _assignRepo.DownloadFileAsync(file.DownloadUrl, ct);
+                    pdfRelPath = $"submissions/reference/{localFileName}";
                 }
 
                 manifestStudents.Add(new BatchStudentManifest(
@@ -175,7 +193,7 @@ public sealed class FetchService
             };
 
             var batchDir = await _batchRepo.SaveBatchAsync(
-                manifest, draft, batch.Assignment.IntroMarkdown, introAttachments, studentPdfs, ct);
+                manifest, draft, batch.Assignment.IntroMarkdown, introAttachments, studentPdfs, ct, referencePdfs);
 
             fetched.Add(new FetchedBatchSummary(
                 batch.BatchId,

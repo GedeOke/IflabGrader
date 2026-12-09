@@ -208,4 +208,47 @@ public sealed class WorkspaceRepositoriesTests
             if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true);
         }
     }
+
+    [Fact]
+    public async Task SaveBatchAndDraft_WritesReferencePdfsAndPersistsManualOverride()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), "iflab_ref_" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var agy = new AntigravitySettings { ProjectName = "ProjRef", WorkspaceRoot = tempRoot };
+            var repo = new GradingBatchRepository(agy, new GradingSettings(), NullLogger<GradingBatchRepository>.Instance);
+            var manifest = new BatchManifest(
+                "841_3IA17_P3_LA", DateTimeOffset.UtcNow, 841, "KA | 3IA17", "KA", "3IA17",
+                3, AssignmentKind.LaporanAkhir, 1, 2, 3, "LA 3",
+                "f1", "url", "tab", "mime", 4, "LA", 1, 1, 1, 0, []);
+            var draft = new GradeDraftFile
+            {
+                BatchId = "841_3IA17_P3_LA",
+                Entries = [new GradeDraftEntry { UserId = 1, SheetNpm = "101", StudentName = "A", FinalScore = 7, Reason = "AI score" }]
+            };
+
+            var batchDir = await repo.SaveBatchAsync(
+                manifest,
+                draft,
+                "# Soal",
+                new Dictionary<string, byte[]>(),
+                new Dictionary<string, byte[]> { ["101_A.pdf"] = [1, 2, 3] },
+                CancellationToken.None,
+                new Dictionary<string, byte[]> { ["102_Existing.pdf"] = [4, 5, 6] });
+
+            Assert.True(File.Exists(Path.Combine(batchDir, "submissions", "reference", "102_Existing.pdf")));
+
+            draft.Entries[0].FinalScore = 9;
+            draft.Entries[0].Reason = "Manual override";
+            await repo.SaveGradeDraftAsync("841_3IA17_P3_LA", draft);
+
+            var reloaded = await repo.LoadGradeDraftAsync("841_3IA17_P3_LA");
+            Assert.Equal(9, reloaded.Entries[0].FinalScore);
+            Assert.Equal("Manual override", reloaded.Entries[0].Reason);
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true);
+        }
+    }
 }

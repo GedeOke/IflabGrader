@@ -458,7 +458,7 @@ public sealed class HybridAntigravityRunner : IAntigravityRunner
         var batchDir = Path.Combine(projectRoot, "batches", batchId);
         return $"Langsung kerjakan tanpa bertanya. Fokus HANYA pada 1 batch di folder '{batchDir}'. "
              + $"1) Baca '{Path.Combine(batchDir, "batch-manifest.json")}', '{Path.Combine(batchDir, "soal", "intro.md")}', dan '{Path.Combine(batchDir, "grades-draft.json")}'. "
-             + $"2) Baca SEMUA file PDF asli di '{Path.Combine(batchDir, "submissions")}' (termasuk teks dan seluruh screenshot listing kode serta output) untuk entry yang workStatus='NeedsAiGrading' dan finalScore=null. "
+             + $"2) Baca SEMUA file PDF asli di '{Path.Combine(batchDir, "submissions")}' (termasuk teks dan seluruh screenshot listing kode serta output) untuk entry yang workStatus='NeedsAiGrading' dan finalScore=null. Khusus Laporan Akhir (LA), jika folder '{Path.Combine(batchDir, "submissions", "reference")}' ada, bandingkan juga dengan seluruh PDF di dalamnya khusus untuk deteksi plagiat lintas hari (jangan mengubah nilai entry yang workStatus='AlreadyGraded'). "
              + $"3) Terapkan aturan: {_settings.PromptInstructions} "
              + $"4) Tulis hasil penilaian langsung ke '{Path.Combine(batchDir, "grades-draft.json")}' (JSON valid, jangan ubah userId/sheetNpm/moodleNpm/studentName/sheetRow/targetCellA1/targetColumnIndex/matchStatus/workStatus). "
              + "5) Jawab singkat 'DONE' setelah file tersimpan.";

@@ -56,21 +56,33 @@ public static class ScanCommand
             .AddColumn("Perlu AI")
             .AddColumn("Auto-0")
             .AddColumn("Sync Sheet")
+            .AddColumn("Tunggu DL")
             .AddColumn("Sudah")
-            .AddColumn("Warning/Konflik");
+            .AddColumn("Deadline")
+            .AddColumn("Warning");
 
         var totalActionable = 0;
+        var totalAwaitingDeadline = 0;
+        var now = DateTimeOffset.Now;
         foreach (var b in report.Batches)
         {
             var aiCount = b.Students.Count(s => s.Status == StudentWorkStatus.NeedsAiGrading);
             var zeroCount = b.Students.Count(s => s.Status == StudentWorkStatus.NeedsAutoZero);
             var syncCount = b.Students.Count(s => s.Status == StudentWorkStatus.SyncToSheetOnly);
+            var awaitingCount = b.Students.Count(s => s.Status == StudentWorkStatus.AwaitingDeadline);
             var doneCount = b.Students.Count(s => s.Status == StudentWorkStatus.AlreadyGraded);
             var warnCount = b.Students.Count(s =>
                 s.Status is StudentWorkStatus.ConflictSheetOnly or StudentWorkStatus.UnmatchedStudent
                 || s.Match.Status is MatchStatus.NpmMismatchWarning or MatchStatus.NameMismatchWarning);
 
             totalActionable += aiCount + zeroCount + syncCount;
+            totalAwaitingDeadline += awaitingCount;
+
+            var deadlineMarkup = b.Assignment.DueDate.HasValue
+                ? (b.Assignment.DueDate.Value > now
+                    ? $"[cyan]{b.Assignment.DueDate.Value.ToLocalTime():dd MMM yyyy HH:mm}[/]"
+                    : $"[grey]{b.Assignment.DueDate.Value.ToLocalTime():dd MMM yyyy HH:mm}[/]")
+                : "[grey]-[/]";
 
             table.AddRow(
                 Markup.Escape(b.BatchId),
@@ -79,7 +91,9 @@ public static class ScanCommand
                 aiCount > 0 ? $"[cyan bold]{aiCount}[/]" : "[grey]0[/]",
                 zeroCount > 0 ? $"[yellow]{zeroCount}[/]" : "[grey]0[/]",
                 syncCount > 0 ? $"[yellow]{syncCount}[/]" : "[grey]0[/]",
+                awaitingCount > 0 ? $"[cyan]{awaitingCount}[/]" : "[grey]0[/]",
                 $"[green]{doneCount}[/]",
+                deadlineMarkup,
                 warnCount > 0 ? $"[red]{warnCount}[/]" : "[grey]0[/]");
         }
 
@@ -94,6 +108,15 @@ public static class ScanCommand
         else
         {
             AnsiConsole.MarkupLine("[green]Semua tugas pada range asisten ini sudah dinilai atau menunggu deadline.[/]");
+        }
+
+        if (totalAwaitingDeadline > 0)
+        {
+            var upcoming = report.Batches
+                .Where(b => b.Students.Any(s => s.Status == StudentWorkStatus.AwaitingDeadline))
+                .OrderBy(b => b.Assignment.DueDate ?? DateTimeOffset.MaxValue)
+                .ToList();
+            AnsiConsole.MarkupLine($"[cyan]Menunggu deadline:[/] {totalAwaitingDeadline} mahasiswa pada {upcoming.Count} tugas.");
         }
 
         return 0;

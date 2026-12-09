@@ -35,12 +35,13 @@ public sealed class ApplicationServicesTests
     private sealed class FakeBatchRepo(BatchManifest manifest, GradeDraftFile draft) : IGradingBatchRepository
     {
         public Task EnsureWorkspacePromptsAsync(CancellationToken ct = default) => Task.CompletedTask;
-        public Task<string> SaveBatchAsync(BatchManifest m, GradeDraftFile d, string intro, IReadOnlyDictionary<string, byte[]> att, IReadOnlyDictionary<string, byte[]> pdfs, CancellationToken ct = default) =>
+        public Task<string> SaveBatchAsync(BatchManifest m, GradeDraftFile d, string intro, IReadOnlyDictionary<string, byte[]> att, IReadOnlyDictionary<string, byte[]> pdfs, CancellationToken ct = default, IReadOnlyDictionary<string, byte[]>? referencePdfs = null) =>
             Task.FromResult("dir");
         public Task<IReadOnlyList<string>> ListBatchIdsAsync(CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<string>>([manifest.BatchId]);
         public Task<BatchManifest> LoadBatchManifestAsync(string batchId, CancellationToken ct = default) => Task.FromResult(manifest);
         public Task<GradeDraftFile> LoadGradeDraftAsync(string batchId, CancellationToken ct = default) => Task.FromResult(draft);
+        public Task SaveGradeDraftAsync(string batchId, GradeDraftFile updated, CancellationToken ct = default) => Task.CompletedTask;
         public Task<string> ArchiveBatchAsync(string batchId, CancellationToken ct = default) => Task.FromResult($"archive/{batchId}");
     }
 

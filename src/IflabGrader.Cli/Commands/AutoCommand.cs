@@ -155,6 +155,12 @@ public static class AutoCommand
         // 3b. Render executive summary (non-submitters, late, plagiarism, scores & full reasons)
         await SummaryCommand.RenderSummaryAsync(services, batchId: null, batchIdsFilter: batchIds, ct);
 
+        // 3c. Optional quick manual score override before push
+        if (await QuickOverrideHelper.RunInteractiveOverrideAsync(services, batchIds, ct))
+        {
+            await SummaryCommand.RenderSummaryAsync(services, batchId: null, batchIdsFilter: batchIds, ct);
+        }
+
         // 4. Push Dry-Run -> Confirm -> Apply
         AnsiConsole.MarkupLine("[cyan bold]Tahap 4/4: Simulasi Push (Dry-Run)[/]");
         foreach (var bid in batchIds)

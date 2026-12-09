@@ -55,7 +55,8 @@ public sealed class GradingBatchRepository : IGradingBatchRepository
         string introMarkdown,
         IReadOnlyDictionary<string, byte[]> introAttachments,
         IReadOnlyDictionary<string, byte[]> studentPdfs,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        IReadOnlyDictionary<string, byte[]>? referencePdfs = null)
     {
         await EnsureWorkspacePromptsAsync(ct);
 
@@ -76,6 +77,16 @@ public sealed class GradingBatchRepository : IGradingBatchRepository
         foreach (var pdf in studentPdfs)
         {
             await File.WriteAllBytesAsync(Path.Combine(subDir, SanitizeFileName(pdf.Key)), pdf.Value, ct);
+        }
+
+        if (referencePdfs is { Count: > 0 })
+        {
+            var refDir = Path.Combine(subDir, "reference");
+            Directory.CreateDirectory(refDir);
+            foreach (var refPdf in referencePdfs)
+            {
+                await File.WriteAllBytesAsync(Path.Combine(refDir, SanitizeFileName(refPdf.Key)), refPdf.Value, ct);
+            }
         }
 
         await File.WriteAllTextAsync(
@@ -124,6 +135,14 @@ public sealed class GradingBatchRepository : IGradingBatchRepository
         var json = await File.ReadAllTextAsync(path, ct);
         return JsonSerializer.Deserialize<GradeDraftFile>(json, JsonOptions)
             ?? throw new InvalidOperationException($"Invalid grades-draft.json at '{path}'.");
+    }
+
+    public async Task SaveGradeDraftAsync(string batchId, GradeDraftFile draft, CancellationToken ct = default)
+    {
+        draft.UpdatedAt = DateTimeOffset.UtcNow;
+        var path = Path.Combine(BatchesRoot, batchId, "grades-draft.json");
+        await File.WriteAllTextAsync(path, JsonSerializer.Serialize(draft, JsonOptions), ct);
+        _logger.LogInformation("Updated grades-draft.json for batch '{BatchId}'.", batchId);
     }
 
     public Task<string> ArchiveBatchAsync(string batchId, CancellationToken ct = default)

@@ -49,10 +49,12 @@ public interface IGradingBatchRepository
         string introMarkdown,
         IReadOnlyDictionary<string, byte[]> introAttachments,
         IReadOnlyDictionary<string, byte[]> studentPdfs,
-        CancellationToken ct = default);
+        CancellationToken ct = default,
+        IReadOnlyDictionary<string, byte[]>? referencePdfs = null);
     Task<IReadOnlyList<string>> ListBatchIdsAsync(CancellationToken ct = default);
     Task<BatchManifest> LoadBatchManifestAsync(string batchId, CancellationToken ct = default);
     Task<GradeDraftFile> LoadGradeDraftAsync(string batchId, CancellationToken ct = default);
+    Task SaveGradeDraftAsync(string batchId, GradeDraftFile draft, CancellationToken ct = default);
     Task<string> ArchiveBatchAsync(string batchId, CancellationToken ct = default);
 }
 

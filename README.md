@@ -2,8 +2,8 @@
 
 [![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?style=flat-square&logo=dotnet)](https://dotnet.microsoft.com/)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20x64-0078D6?style=flat-square)](https://github.com/GedeOke/IflabGrader/releases)
-[![Tests](https://img.shields.io/badge/xUnit-52%20passed-2EA44F?style=flat-square)](#build-from-source)
-[![Release](https://img.shields.io/badge/Release-v1.5.0-0969DA?style=flat-square)](https://github.com/GedeOke/IflabGrader/releases/tag/v1.5.0)
+[![Tests](https://img.shields.io/badge/xUnit-53%20passed-2EA44F?style=flat-square)](#build-from-source)
+[![Release](https://img.shields.io/badge/Release-v1.6.0-0969DA?style=flat-square)](https://github.com/GedeOke/IflabGrader/releases/tag/v1.6.0)
 
 A `.NET 10` CLI that automates lab assignment grading on the Gunadarma IFLab Moodle portal (`praktikum-iflab.gunadarma.ac.id`) and synchronizes grades to Google Sheets (both native Google Sheets and Google Drive-hosted `.xlsx` workbooks), powered by parallel local AI grading via Antigravity (`agy`).
 
@@ -36,6 +36,7 @@ flowchart LR
 | **Executive Summary & Quick Override** | `summary` renders categorized console tables (non-submitters, late submissions with duration, plagiarism cases with peers, and full un-truncated score reasons) and exports `GRADING_SUMMARY.md`. In `auto`, you can also apply quick interactive manual score overrides before push confirmation. |
 | **Cross-Day LA Plagiarism Reference** | For `Laporan Akhir` batches, `fetch` also downloads previously graded student PDFs from the same assistant range into `submissions/reference/` so staggered submissions across different days are still cross-checked for plagiarism. |
 | **Live Deadline Visibility** | `scan` displays `Tunggu DL` counts and highlighted upcoming `Deadline` timestamps across all configured courses. |
+| **Backup Assistant Mode (`backup`)** | Standalone menu item and CLI subcommand to cover grading for another assistant on a specific spreadsheet, class/course, and meeting set (`2`, `1,2,3`, `1-3`) without modifying your `appsettings.json` or mixing with your own batches (`backup_<assistant>_*`). |
 | **Workspace Archiving** | `clean` moves fully pushed batches from `batches/` to `archive/` so weekly workspaces stay uncluttered. |
 | **Split NLog Observability** | Separates concise process logs (`logs/app-YYYY-MM-DD.log`) from verbatim HTTP API audit logs (`logs/api-YYYY-MM-DD.log`). |
 
@@ -66,7 +67,7 @@ IflabGrader.slnx
 │   ├── IflabGrader.Application/     # ScanService, FetchService, ReviewService, SummaryService, PushService, CleanService
 │   └── IflabGrader.Cli/             # Spectre.Console interactive menu, System.CommandLine subcommands, DI host, nlog.config
 └── tests/
-    └── IflabGrader.Tests/           # 52 xUnit tests covering rules, parsers, cell notes, course priority, session caching, anti-tamper validation, PJ intro captures, model auto-detection, summary report, reference PDFs, retry runner, clean service, and logging
+    └── IflabGrader.Tests/           # 53 xUnit tests covering rules, parsers, backup mode, cell notes, course priority, session caching, anti-tamper validation, PJ intro captures, model auto-detection, summary report, reference PDFs, retry runner, clean service, and logging
 ```
 
 ---
@@ -91,7 +92,7 @@ IflabGrader.slnx
 
 ### Option A: Prebuilt Binary (No Build Required)
 
-1. Download `IflabGrader-v1.5.0-win-x64.zip` from [GitHub Releases](https://github.com/GedeOke/IflabGrader/releases).
+1. Download `IflabGrader-v1.6.0-win-x64.zip` from [GitHub Releases](https://github.com/GedeOke/IflabGrader/releases).
 2. Extract to a folder such as `D:\IFLAB\IflabGrader\`:
    ```text
    D:\IFLAB\IflabGrader\
@@ -114,7 +115,7 @@ IflabGrader.slnx
 git clone https://github.com/GedeOke/IflabGrader.git
 cd IflabGrader
 
-# Build and run all 52 unit tests
+# Build and run all 53 unit tests
 dotnet build
 dotnet test
 
@@ -136,7 +137,8 @@ Run `IflabGrader.Cli.exe` with no arguments for the interactive menu, or invoke 
 
 | Command | Description |
 | :--- | :--- |
-| `auto [--course ID] [--meeting N] [--allow-npm-mismatch]` | Full 1-click pipeline: Scan -> Fetch -> Parallel Antigravity -> Review -> Push Dry-Run -> Confirm -> Push Apply. |
+| `auto [--course ID] [--meeting N] [--allow-npm-mismatch]` | Full 1-click pipeline for your own configured classes: Scan -> Fetch -> Parallel Antigravity -> Review -> Summary -> Quick Override -> Push Dry-Run -> Confirm -> Push Apply. |
+| `backup [--url URL] [--assistant NAME] [--kelas K] [--course-name C] [--meetings 1,2,3]` | Separate backup workflow to grade another assistant's pending students on a target spreadsheet and meetings without changing `appsettings.json`. |
 | `scan [--course ID] [--meeting N]` | Inspects spreadsheets and Moodle to list pending grading work. |
 | `fetch [--course ID] [--meeting N]` | Downloads PDF submissions, LA reference PDFs, assignment instructions, embedded PJ intro captures/images, and attachments into batch folders. |
 | `review [--batch ID] [--allow-npm-mismatch]` | Validates `grades-draft.json` and displays scores, late flags, plagiarism flags, and NPM warnings. |
@@ -155,6 +157,9 @@ IflabGrader.Cli.exe push --batch 830_3IA20_P1_K --apply --allow-npm-mismatch
 # Show categorized grading summary in CLI + write GRADING_SUMMARY.md
 IflabGrader.Cli.exe summary
 IflabGrader.Cli.exe summary --batch 830_3IA20_P1_K
+
+# Cover grading for another assistant on specific meetings (separate from main auto)
+IflabGrader.Cli.exe backup --url "https://docs.google.com/spreadsheets/d/..." --assistant "Budi Santoso" --kelas "3IA20" --course-name "SBD 1 | 3IA20" --meetings "2,3"
 
 # Archive already-pushed batches
 IflabGrader.Cli.exe clean

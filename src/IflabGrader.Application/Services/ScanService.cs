@@ -30,6 +30,12 @@ public sealed record ScannedBatch(
     string TargetColumnA1,
     IReadOnlyList<ScannedStudentWork> Students);
 
+public sealed record ScanScopeOverride(
+    SpreadsheetEntry Spreadsheet,
+    string AssistantName,
+    IReadOnlySet<int>? MeetingNumbers = null,
+    string? BatchIdPrefix = null);
+
 public sealed record ScanReport(
     IReadOnlyList<ScannedBatch> Batches,
     IReadOnlyList<string> Warnings);
@@ -62,20 +68,27 @@ public sealed class ScanService
     public async Task<ScanReport> ScanAsync(
         int? courseIdFilter = null,
         int? meetingFilter = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        ScanScopeOverride? scopeOverride = null)
     {
         var batches = new List<ScannedBatch>();
         var warnings = new List<string>();
         var now = _clock();
 
         var courses = await _courseRepo.GetEnrolledCoursesAsync(ct);
+        var targetSpreadsheets = scopeOverride is not null
+            ? new List<SpreadsheetEntry> { scopeOverride.Spreadsheet }
+            : _settings.Spreadsheets;
+        var targetAssistant = scopeOverride is not null
+            ? scopeOverride.AssistantName
+            : _settings.Assistant.Name;
 
-        foreach (var entry in _settings.Spreadsheets)
+        foreach (var entry in targetSpreadsheets)
         {
             ParsedSheet sheet;
             try
             {
-                sheet = await _sheetRepo.ReadSheetAsync(entry, _settings.Assistant.Name, ct);
+                sheet = await _sheetRepo.ReadSheetAsync(entry, targetAssistant, ct);
             }
             catch (Exception ex)
             {
@@ -87,7 +100,7 @@ public sealed class ScanService
 
             if (sheet.AssistantStudents.Count == 0)
             {
-                warnings.Add($"Spreadsheet '{sheet.FileTitle}/{sheet.TabName}' has 0 students under assistant '{_settings.Assistant.Name}'.");
+                warnings.Add($"Spreadsheet '{sheet.FileTitle}/{sheet.TabName}' has 0 students under assistant '{targetAssistant}'.");
                 continue;
             }
 
@@ -117,6 +130,7 @@ public sealed class ScanService
                 var kind = ModuleClassifier.Classify(mod.Name);
                 if (!kind.HasValue) continue;
                 if (meetingFilter.HasValue && mod.SectionNumber != meetingFilter.Value) continue;
+                if (scopeOverride?.MeetingNumbers is { Count: > 0 } allowedMeetings && !allowedMeetings.Contains(mod.SectionNumber)) continue;
 
                 var targetCol = CyclicLaShiftRule.GetTargetColumn(kind.Value, mod.SectionNumber, finalMeeting);
                 var cellKey = CyclicLaShiftRule.BuildCellKey(targetCol.SheetMeetingNumber, targetCol.SubColumn);
@@ -154,7 +168,8 @@ public sealed class ScanService
 
                 var shortTag = kind.Value == AssignmentKind.LaporanAkhir ? "LA" : "K";
                 var kelasSlug = string.IsNullOrWhiteSpace(sheet.Kelas) ? "CLASS" : sheet.Kelas.Replace(" ", "");
-                var batchId = $"{course.Id}_{kelasSlug}_P{mod.SectionNumber}_{shortTag}";
+                var prefix = string.IsNullOrWhiteSpace(scopeOverride?.BatchIdPrefix) ? string.Empty : scopeOverride!.BatchIdPrefix;
+                var batchId = $"{prefix}{course.Id}_{kelasSlug}_P{mod.SectionNumber}_{shortTag}";
 
                 batches.Add(new ScannedBatch(
                     batchId,

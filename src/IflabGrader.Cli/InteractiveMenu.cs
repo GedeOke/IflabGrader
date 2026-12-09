@@ -30,10 +30,11 @@ public static class InteractiveMenu
                         "6. Push nilai (Dry-Run / simulasi)",
                         "7. Push nilai (Apply / kirim nyata ke Moodle & Sheet)",
                         "8. Clean / arsipkan batch yang sudah di-push",
-                        "9. Buka folder workspace Antigravity",
-                        "10. Keluar"));
+                        "9. BACKUP Asisten (bantu nilai asisten lain)",
+                        "10. Buka folder workspace Antigravity",
+                        "11. Keluar"));
 
-            if (choice.StartsWith("10.", StringComparison.Ordinal))
+            if (choice.StartsWith("11.", StringComparison.Ordinal))
             {
                 return 0;
             }
@@ -105,6 +106,10 @@ public static class InteractiveMenu
                     }
                 }
                 else if (choice.StartsWith("9.", StringComparison.Ordinal))
+                {
+                    await Commands.BackupCommand.RunInteractiveAsync(services, ct);
+                }
+                else if (choice.StartsWith("10.", StringComparison.Ordinal))
                 {
                     Directory.CreateDirectory(workspacePath);
                     Process.Start(new ProcessStartInfo

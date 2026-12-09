@@ -2,6 +2,7 @@ using IflabGrader.Application.Services;
 using IflabGrader.Core.Config;
 using IflabGrader.Core.Domain;
 using IflabGrader.Core.Repositories;
+using IflabGrader.Core.Rules;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IflabGrader.Tests.Application;
@@ -135,5 +136,43 @@ public sealed class ApplicationServicesTests
         Assert.Single(gradingRepo.Submitted);
         Assert.Equal(auditCountAfterApply, auditRepo.Entries.Count);
         Assert.Contains("Skipped", secondRun.Items[0].Status);
+    }
+
+    [Fact]
+    public void PushService_BuildCellNote_GeneratesConciseNotesOnlyForZeroAndOne()
+    {
+        var grading = new GradingSettings();
+
+        var zeroNote = PushService.BuildCellNote(new GradeDraftEntry { FinalScore = 0, AutoZero = true, Reason = "Auto-zero setelah melewati batas waktu pengumpulan." }, grading);
+        var plagNote = PushService.BuildCellNote(new GradeDraftEntry { FinalScore = 1, PlagiarismFlag = true, PlagiarismPeers = ["50424111"], Reason = "Query identik." }, grading);
+        var lowNote = PushService.BuildCellNote(new GradeDraftEntry { FinalScore = 1, Feedback = "File kosong tanpa pengerjaan." }, grading);
+        var normalNote = PushService.BuildCellNote(new GradeDraftEntry { FinalScore = 8, Feedback = "Bagus." }, grading);
+
+        Assert.Equal("Tidak mengumpulkan tugas hingga batas waktu.", zeroNote);
+        Assert.Contains("50424111", plagNote);
+        Assert.Equal("File kosong tanpa pengerjaan.", lowNote);
+        Assert.Null(normalNote);
+    }
+
+    [Fact]
+    public void SmartCourseMatcher_PrioritizesAppsettingsCourseNameAndKelasOverFileTitle()
+    {
+        var courses = new List<CourseInfo>
+        {
+            new(830, "SBD 1 | 3IA20 | PTA 26/27", "SBD1-3IA20", "PTA"),
+            new(999, "Jarkom | 3IA20 | PTA 26/27", "JK-3IA20", "PTA")
+        };
+
+        var matched = SmartCourseMatcher.MatchCourse(
+            fileTitle: "Nilai Praktikum Tanpa Judul",
+            tabName: "Nilai WEB",
+            kelas: "",
+            courses: courses,
+            courseIdOverride: null,
+            courseNameHint: "SBD 1 | 3IA20",
+            kelasHint: "3IA20");
+
+        Assert.NotNull(matched);
+        Assert.Equal(830, matched!.Id);
     }
 }

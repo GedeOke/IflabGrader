@@ -85,6 +85,8 @@ public sealed class GradingSettings
 public sealed class SpreadsheetEntry
 {
     public string Url { get; set; } = string.Empty;
+    public string? Kelas { get; set; }
+    public string? CourseName { get; set; }
     public string? TabName { get; set; }
     public int? CourseIdOverride { get; set; }
     public int? TotalMeetingsOverride { get; set; }

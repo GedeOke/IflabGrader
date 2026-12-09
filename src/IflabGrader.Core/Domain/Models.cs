@@ -120,7 +120,8 @@ public sealed record GradeCellUpdate(
     int RowNumber,
     int ColumnIndex,
     string ColumnA1,
-    string Value);
+    string Value,
+    string? Note = null);
 
 public sealed record BatchStudentManifest(
     int? UserId,

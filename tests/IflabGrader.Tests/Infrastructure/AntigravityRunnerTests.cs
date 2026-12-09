@@ -87,26 +87,43 @@ public sealed class AntigravityRunnerTests
     }
 
     [Fact]
-    public void FormatCliArguments_UsesLowEffortForActivityAndMediumEffortForLaporanAkhir()
+    public void ParseAvailableModels_ExtractsModelIdsFromAgyModelsOutput()
+    {
+        var output = """
+            Fetching available models...
+            gemini-4-neon-high	Gemini 4 Neon (High)
+            gemini-4-carbon-medium	Gemini 4 Carbon (Medium)
+            gemini-4-carbon-low	Gemini 4 Carbon (Low)
+            """;
+
+        var models = HybridAntigravityRunner.ParseAvailableModels(output);
+        Assert.Equal(["gemini-4-neon-high", "gemini-4-carbon-medium", "gemini-4-carbon-low"], models);
+    }
+
+    [Fact]
+    public void FormatCliArguments_AutoDetectsLowAndMediumModelsAndOmitsFlagWhenEmpty()
     {
         using var http = new HttpClient();
         var runner = new HybridAntigravityRunner(
             new AntigravitySettings
             {
-                Model = "flash",
+                Model = "auto",
                 ActivityEffort = "low",
                 LaporanAkhirEffort = "medium"
             },
             http,
             NullLogger<HybridAntigravityRunner>.Instance);
 
-        var actArgs = runner.FormatCliArguments("D:\\Proj", "830_3IA20_P1_K", "Grade now");
-        var laArgs = runner.FormatCliArguments("D:\\Proj", "830_3IA20_P1_LA", "Grade now");
+        var discovered = new[] { "gemini-4-neon-low", "gemini-4-carbon-low", "gemini-4-carbon-medium" };
+        var actArgs = runner.FormatCliArguments("D:\\Proj", "830_3IA20_P1_K", "Grade now", discovered);
+        var laArgs = runner.FormatCliArguments("D:\\Proj", "830_3IA20_P1_LA", "Grade now", discovered);
+        var fallbackArgs = runner.FormatCliArguments("D:\\Proj", "830_3IA20_P1_K", "Grade now", []);
 
         Assert.Contains("--disable-slash-commands", actArgs);
-        Assert.Contains("--model flash", actArgs);
-        Assert.Contains("--effort low", actArgs);
-        Assert.Contains("--effort medium", laArgs);
+        Assert.Contains("--model gemini-4-carbon-low", actArgs);
+        Assert.Contains("--model gemini-4-carbon-medium", laArgs);
+        Assert.DoesNotContain("--model", fallbackArgs);
+        Assert.DoesNotContain("  ", fallbackArgs);
     }
 
     [Fact]
@@ -125,6 +142,7 @@ public sealed class AntigravityRunnerTests
                 {
                     RunnerMode = "Cli",
                     CliCommand = "agy",
+                    Model = "auto",
                     MaxConcurrency = 2,
                     MaxRetries = 1
                 },
@@ -133,6 +151,11 @@ public sealed class AntigravityRunnerTests
                 cliExists: _ => true,
                 runProcess: (_, args, _, _) =>
                 {
+                    if (args == "models")
+                    {
+                        return Task.FromResult((0, "Fetching available models...\ngemini-4-carbon-low\tCarbon Low\ngemini-4-carbon-medium\tCarbon Med\n", string.Empty));
+                    }
+
                     var batchId = args.Contains("B1_K") ? "B1_K" : "B2_LA";
                     var attempt = attempts.AddOrUpdate(batchId, 1, (_, prev) => prev + 1);
                     if (batchId == "B1_K" && attempt == 1)
@@ -183,8 +206,13 @@ public sealed class AntigravityRunnerTests
                 http,
                 NullLogger<HybridAntigravityRunner>.Instance,
                 cliExists: _ => true,
-                runProcess: async (_, _, _, _) =>
+                runProcess: async (_, args, _, _) =>
                 {
+                    if (args == "models")
+                    {
+                        return (0, string.Empty, string.Empty);
+                    }
+
                     var n = Interlocked.Increment(ref callCount);
                     if (n == 2)
                     {

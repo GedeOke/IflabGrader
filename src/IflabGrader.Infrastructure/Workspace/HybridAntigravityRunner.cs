@@ -71,17 +71,122 @@ public sealed class HybridAntigravityRunner : IAntigravityRunner
             ? (string.IsNullOrWhiteSpace(_settings.LaporanAkhirEffort) ? "medium" : _settings.LaporanAkhirEffort)
             : (string.IsNullOrWhiteSpace(_settings.ActivityEffort) ? "low" : _settings.ActivityEffort);
 
-    public string FormatCliArguments(string projectRoot, string batchId, string prompt)
+    public static IReadOnlyList<string> ParseAvailableModels(string stdout)
+    {
+        if (string.IsNullOrWhiteSpace(stdout))
+        {
+            return [];
+        }
+
+        var models = new List<string>();
+        foreach (var rawLine in stdout.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
+        {
+            var line = rawLine.Trim();
+            if (line.Length == 0 || line.StartsWith("Fetching", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var tabIdx = line.IndexOf('\t');
+            var candidate = tabIdx > 0 ? line[..tabIdx].Trim() : line.Split(' ', StringSplitOptions.RemoveEmptyEntries)[0];
+            if (!string.IsNullOrWhiteSpace(candidate) && candidate.Contains('-') && !models.Contains(candidate, StringComparer.OrdinalIgnoreCase))
+            {
+                models.Add(candidate);
+            }
+        }
+
+        return models;
+    }
+
+    public string? ResolveModelForBatch(string batchId, IReadOnlyList<string> availableModels)
+    {
+        var effort = ResolveEffortForBatch(batchId);
+        var configured = _settings.Model?.Trim();
+
+        if (string.IsNullOrWhiteSpace(configured) || configured.Equals("auto", StringComparison.OrdinalIgnoreCase))
+        {
+            var suffix = "-" + effort;
+            var effortMatches = availableModels
+                .Where(m => m.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+            if (effortMatches.Count == 0)
+            {
+                return null;
+            }
+
+            string[] preferredFamilies = ["carbon", "hydrogen", "neon"];
+            foreach (var family in preferredFamilies)
+            {
+                var preferred = effortMatches.FirstOrDefault(m => m.Contains(family, StringComparison.OrdinalIgnoreCase));
+                if (preferred is not null)
+                {
+                    return preferred;
+                }
+            }
+
+            return effortMatches[0];
+        }
+
+        var exact = availableModels.FirstOrDefault(m => m.Equals(configured, StringComparison.OrdinalIgnoreCase));
+        if (exact is not null)
+        {
+            return exact;
+        }
+
+        var withEffort = $"{configured}-{effort}";
+        var familyMatch = availableModels.FirstOrDefault(m => m.Equals(withEffort, StringComparison.OrdinalIgnoreCase));
+        return familyMatch ?? configured;
+    }
+
+    public string FormatCliArguments(
+        string projectRoot,
+        string batchId,
+        string prompt,
+        IReadOnlyList<string>? availableModels = null)
     {
         var escapedPrompt = prompt.Replace("\"", "\\\"").Replace("\r", " ").Replace("\n", " ");
-        var model = string.IsNullOrWhiteSpace(_settings.Model) ? "flash" : _settings.Model;
         var effort = ResolveEffortForBatch(batchId);
+        var resolvedModel = ResolveModelForBatch(batchId, availableModels ?? []);
+        var modelFlag = string.IsNullOrWhiteSpace(resolvedModel) ? string.Empty : $"--model {resolvedModel}";
 
-        return _settings.CliArgsTemplate
-            .Replace("{model}", model, StringComparison.OrdinalIgnoreCase)
+        var formatted = _settings.CliArgsTemplate
+            .Replace("{modelFlag}", modelFlag, StringComparison.OrdinalIgnoreCase)
+            .Replace("{model}", resolvedModel ?? string.Empty, StringComparison.OrdinalIgnoreCase)
             .Replace("{effort}", effort, StringComparison.OrdinalIgnoreCase)
             .Replace("{projectRoot}", projectRoot, StringComparison.OrdinalIgnoreCase)
             .Replace("{prompt}", escapedPrompt, StringComparison.OrdinalIgnoreCase);
+
+        while (formatted.Contains("  ", StringComparison.Ordinal))
+        {
+            formatted = formatted.Replace("  ", " ", StringComparison.Ordinal);
+        }
+
+        return formatted.Trim();
+    }
+
+    private async Task<IReadOnlyList<string>> DiscoverAvailableModelsAsync(string projectRoot, CancellationToken ct)
+    {
+        try
+        {
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeoutCts.CancelAfter(TimeSpan.FromSeconds(15));
+            var (exitCode, stdout, _) = await _runProcess(_settings.CliCommand, "models", projectRoot, timeoutCts.Token);
+            if (exitCode != 0)
+            {
+                _logger.LogWarning("Antigravity CLI 'models' discovery exited with code {ExitCode}; using CLI default model.", exitCode);
+                return [];
+            }
+
+            var models = ParseAvailableModels(stdout);
+            _logger.LogInformation("Discovered {Count} Antigravity CLI models.", models.Count);
+            return models;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            _logger.LogWarning(ex, "Antigravity CLI 'models' discovery failed; using CLI default model.");
+            return [];
+        }
     }
 
     private async Task<AntigravityRunResult> RunViaCliPerBatchAsync(
@@ -92,13 +197,14 @@ public sealed class HybridAntigravityRunner : IAntigravityRunner
     {
         var maxConcurrency = Math.Max(1, _settings.MaxConcurrency);
         var maxAttempts = 1 + Math.Max(0, _settings.MaxRetries);
+        var availableModels = await DiscoverAvailableModelsAsync(projectRoot, ct);
         var completed = 0;
         var active = 0;
         var failed = 0;
         var total = batchIds.Count;
 
-        _logger.LogInformation("Starting parallel Antigravity CLI grading for {Total} batches (MaxConcurrency={MaxConcurrency}, MaxRetries={MaxRetries}).",
-            total, maxConcurrency, maxAttempts - 1);
+        _logger.LogInformation("Starting parallel Antigravity CLI grading for {Total} batches (MaxConcurrency={MaxConcurrency}, MaxRetries={MaxRetries}, ModelSetting={ModelSetting}).",
+            total, maxConcurrency, maxAttempts - 1, _settings.Model);
 
         var parallelOptions = new ParallelOptions
         {
@@ -109,8 +215,8 @@ public sealed class HybridAntigravityRunner : IAntigravityRunner
         await Parallel.ForEachAsync(batchIds, parallelOptions, async (batchId, token) =>
         {
             var batchPrompt = BuildSingleBatchPrompt(projectRoot, batchId);
-            var args = FormatCliArguments(projectRoot, batchId, batchPrompt);
-            var effort = ResolveEffortForBatch(batchId);
+            var resolvedModel = ResolveModelForBatch(batchId, availableModels);
+            var args = FormatCliArguments(projectRoot, batchId, batchPrompt, availableModels);
             var succeeded = false;
 
             Interlocked.Increment(ref active);
@@ -123,8 +229,8 @@ public sealed class HybridAntigravityRunner : IAntigravityRunner
                     onProgress?.Invoke(new AntigravityBatchProgress(
                         batchId, Volatile.Read(ref completed), Volatile.Read(ref active), total, Volatile.Read(ref failed), statusLabel));
 
-                    _logger.LogInformation("Invoking Antigravity CLI '{Cmd}' for batch '{BatchId}' (effort={Effort}, attempt={Attempt}/{MaxAttempts}).",
-                        _settings.CliCommand, batchId, effort, attempt, maxAttempts);
+                    _logger.LogInformation("Invoking Antigravity CLI '{Cmd}' for batch '{BatchId}' (model={Model}, attempt={Attempt}/{MaxAttempts}).",
+                        _settings.CliCommand, batchId, resolvedModel ?? "cli-default", attempt, maxAttempts);
 
                     using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(token);
                     timeoutCts.CancelAfter(TimeSpan.FromMinutes(Math.Max(1, _settings.TimeoutMinutes)));

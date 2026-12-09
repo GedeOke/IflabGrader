@@ -2,8 +2,8 @@
 
 [![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?style=flat-square&logo=dotnet)](https://dotnet.microsoft.com/)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20x64-0078D6?style=flat-square)](https://github.com/GedeOke/IflabGrader/releases)
-[![Tests](https://img.shields.io/badge/xUnit-41%20passed-2EA44F?style=flat-square)](#build-from-source)
-[![Release](https://img.shields.io/badge/Release-v1.1.1-0969DA?style=flat-square)](https://github.com/GedeOke/IflabGrader/releases/tag/v1.1.1)
+[![Tests](https://img.shields.io/badge/xUnit-42%20passed-2EA44F?style=flat-square)](#build-from-source)
+[![Release](https://img.shields.io/badge/Release-v1.1.2-0969DA?style=flat-square)](https://github.com/GedeOke/IflabGrader/releases/tag/v1.1.2)
 
 A `.NET 10` CLI that automates lab assignment grading on the Gunadarma IFLab Moodle portal (`praktikum-iflab.gunadarma.ac.id`) and synchronizes grades to Google Sheets (both native Google Sheets and Google Drive-hosted `.xlsx` workbooks), powered by parallel local AI grading via Antigravity (`agy`).
 
@@ -29,7 +29,7 @@ flowchart LR
 | **Assistant Range Filtering** | Reads merged `ASISTEN` and `KELAS` cells and selects only rows matching `Assistant.Name` (exact normalized match so similar names never collide). |
 | **Dual Spreadsheet Adapter** | Auto-detects Google Drive `mimeType` to read and write both native Google Sheets (Sheets API v4) and Drive-hosted `.xlsx` files (Drive API v3 + ClosedXML) without altering formatting or identity columns. |
 | **Semester-Agnostic Matching** | Matches Drive titles, tab names, and class tokens to active Moodle courses, classifies `Activity`/`ACT`/`Keaktifan` and `Laporan Akhir`/`LA`, and detects the final meeting `N` from Moodle's `Ujian` section. |
-| **Parallel Antigravity Runner** | Runs headless `agy.exe` per batch in parallel (`MaxConcurrency`, default `3`) with `--disable-slash-commands`, dynamic `--effort` (`low` for Activity, `medium` for Laporan Akhir), live console progress, and automatic per-batch retry (`MaxRetries`, default `1`). Always reads full original `.pdf` submissions so code listing and output screenshots are graded accurately. |
+| **Parallel Antigravity Runner** | Runs headless `agy.exe` per batch in parallel (`MaxConcurrency`, default `3`) with `--disable-slash-commands`, automatic model discovery via `agy models` (`low` for Activity, `medium` for Laporan Akhir, safe fallback to CLI default), live console progress, and automatic per-batch retry (`MaxRetries`, default `1`). Always reads full original `.pdf` submissions so code listing and output screenshots are graded accurately. |
 | **Safe by Default** | `push` and `clean` default to `--dry-run`. Every applied grade is recorded in `push-log.jsonl` for idempotent re-runs with zero double submissions. |
 | **Workspace Archiving** | `clean` moves fully pushed batches from `batches/` to `archive/` so weekly workspaces stay uncluttered. |
 | **Split NLog Observability** | Separates concise process logs (`logs/app-YYYY-MM-DD.log`) from verbatim HTTP API audit logs (`logs/api-YYYY-MM-DD.log`). |
@@ -61,7 +61,7 @@ IflabGrader.slnx
 │   ├── IflabGrader.Application/     # ScanService, FetchService, ReviewService, PushService, CleanService
 │   └── IflabGrader.Cli/             # Spectre.Console interactive menu, System.CommandLine subcommands, DI host, nlog.config
 └── tests/
-    └── IflabGrader.Tests/           # 41 xUnit tests covering rules, parsers, retry runner, clean service, and logging
+    └── IflabGrader.Tests/           # 42 xUnit tests covering rules, parsers, model auto-detection, retry runner, clean service, and logging
 ```
 
 ---
@@ -86,7 +86,7 @@ IflabGrader.slnx
 
 ### Option A: Prebuilt Binary (No Build Required)
 
-1. Download `IflabGrader-v1.1.1-win-x64.zip` from [GitHub Releases](https://github.com/GedeOke/IflabGrader/releases).
+1. Download `IflabGrader-v1.1.2-win-x64.zip` from [GitHub Releases](https://github.com/GedeOke/IflabGrader/releases).
 2. Extract to a folder such as `D:\IFLAB\IflabGrader\`:
    ```text
    D:\IFLAB\IflabGrader\
@@ -109,7 +109,7 @@ IflabGrader.slnx
 git clone https://github.com/GedeOke/IflabGrader.git
 cd IflabGrader
 
-# Build and run all 41 unit tests
+# Build and run all 42 unit tests
 dotnet build
 dotnet test
 
@@ -158,7 +158,7 @@ IflabGrader.Cli.exe clean --apply
 | Key | Default | Purpose |
 | :--- | :--- | :--- |
 | `Antigravity.CliCommand` | `agy` | Path or command name of Antigravity CLI. |
-| `Antigravity.Model` | `flash` | Model passed to `--model`. |
+| `Antigravity.Model` | `auto` | Auto-detects active models via `agy models` (`*-low` for `*_K`, `*-medium` for `*_LA`), or specify an explicit model ID. |
 | `Antigravity.ActivityEffort` | `low` | Reasoning effort passed to `--effort` for `*_K` batches. |
 | `Antigravity.LaporanAkhirEffort` | `medium` | Reasoning effort passed to `--effort` for `*_LA` batches. |
 | `Antigravity.MaxConcurrency` | `3` | Maximum parallel `agy` worker processes. |

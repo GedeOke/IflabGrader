@@ -52,8 +52,8 @@ public sealed class AntigravitySettings
     public string PromptInstructions { get; set; } = string.Empty;
     public string RunnerMode { get; set; } = "Auto";
     public string CliCommand { get; set; } = "agy";
-    public string CliArgsTemplate { get; set; } = "--dangerously-skip-permissions --disable-slash-commands --model {model} --effort {effort} --add-dir \"{projectRoot}\" -p \"{prompt}\"";
-    public string Model { get; set; } = "flash";
+    public string CliArgsTemplate { get; set; } = "--dangerously-skip-permissions --disable-slash-commands {modelFlag} --add-dir \"{projectRoot}\" -p \"{prompt}\"";
+    public string Model { get; set; } = "auto";
     public string ActivityEffort { get; set; } = "low";
     public string LaporanAkhirEffort { get; set; } = "medium";
     public int MaxConcurrency { get; set; } = 3;

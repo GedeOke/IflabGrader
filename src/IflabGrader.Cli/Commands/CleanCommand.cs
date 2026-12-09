@@ -31,13 +31,14 @@ public static class CleanCommand
         IServiceProvider services,
         bool apply,
         bool includeAll,
-        CancellationToken ct)
+        CancellationToken ct,
+        bool showLogo = true)
     {
         var settings = services.GetRequiredService<AppSettings>();
         var cleanSvc = services.GetRequiredService<CleanService>();
 
         var modeLabel = apply ? "APPLY" : "DRY-RUN";
-        ConsoleUi.RenderHeader("clean", settings.Assistant.Name, $"Mode: {modeLabel} | Project: {settings.Antigravity.ProjectName}");
+        ConsoleUi.RenderHeader("clean", settings.Assistant.Name, $"Mode: {modeLabel} | Project: {settings.Antigravity.ProjectName}", showLogo: showLogo);
 
         var report = await cleanSvc.CleanAsync(dryRun: !apply, includeAll: includeAll, ct: ct);
 
@@ -51,6 +52,7 @@ public static class CleanCommand
 
         var table = new Table()
             .Border(TableBorder.Rounded)
+            .BorderColor(Color.Grey)
             .AddColumn("Batch ID")
             .AddColumn("Pushed")
             .AddColumn("Status");
@@ -60,7 +62,7 @@ public static class CleanCommand
             var statusMarkup = item.Action switch
             {
                 "Archived" => $"[green]Archived[/] -> [grey]{Markup.Escape(item.ArchivePath ?? string.Empty)}[/]",
-                "WouldArchive" => "[cyan]Siap diarsipkan (dry-run)[/]",
+                "WouldArchive" => "[bold]Siap diarsipkan (dry-run)[/]",
                 _ => $"[yellow]{Markup.Escape(item.Action)}[/]"
             };
 
@@ -79,7 +81,7 @@ public static class CleanCommand
         }
         else if (apply)
         {
-            AnsiConsole.MarkupLine($"[green]Selesai:[/] {archivedCount} batch dipindahkan ke folder [cyan]archive/[/].");
+            AnsiConsole.MarkupLine($"[green]Selesai:[/] {archivedCount} batch dipindahkan ke folder [bold]archive/[/].");
         }
 
         return 0;

@@ -21,10 +21,10 @@ public static class SummaryCommand
         return cmd;
     }
 
-    public static async Task<int> ExecuteAsync(IServiceProvider services, string? batchId, CancellationToken ct)
+    public static async Task<int> ExecuteAsync(IServiceProvider services, string? batchId, CancellationToken ct, bool showLogo = true)
     {
         var settings = services.GetRequiredService<AppSettings>();
-        ConsoleUi.RenderHeader("summary", settings.Assistant.Name, $"Ringkasan Penilaian | Project: {settings.Antigravity.ProjectName}");
+        ConsoleUi.RenderHeader("summary", settings.Assistant.Name, $"Ringkasan Penilaian | Project: {settings.Antigravity.ProjectName}", showLogo: showLogo);
         await RenderSummaryAsync(services, batchId, null, ct);
         return 0;
     }
@@ -42,13 +42,13 @@ public static class SummaryCommand
         {
             ConsoleUi.RenderEmptyState(
                 "Belum ada folder batch lokal di workspace Antigravity.",
-                "Jalankan iflab-grader fetch atau auto terlebih dahulu.");
+                $"Jalankan {ConsoleUi.ExeName} fetch atau auto terlebih dahulu.");
             return;
         }
 
         // Overview bar
         var overviewPanel = new Panel(
-            $"Batch: [cyan bold]{report.BatchCount}[/]   |   " +
+            $"Batch: [bold]{report.BatchCount}[/]   |   " +
             $"Total Entry: [bold]{report.TotalStudents}[/]   |   " +
             $"Tidak Mengumpulkan: [yellow bold]{report.NonSubmitters.Count}[/]   |   " +
             $"Terlambat: [yellow bold]{report.LateSubmissions.Count}[/]   |   " +
@@ -56,7 +56,7 @@ public static class SummaryCommand
         {
             Header = new PanelHeader(" Ringkasan Eksekutif Penilaian "),
             Border = BoxBorder.Rounded,
-            BorderStyle = new Style(Color.Cyan)
+            BorderStyle = new Style(Color.Grey)
         };
         AnsiConsole.Write(overviewPanel);
         AnsiConsole.WriteLine();
@@ -154,8 +154,8 @@ public static class SummaryCommand
         AnsiConsole.WriteLine();
 
         // 4. All grades & full reasons
-        AnsiConsole.MarkupLine("[cyan bold]4. Rincian Semua Nilai & Alasan Lengkap[/]");
-        var allTable = new Table().Border(TableBorder.Rounded)
+        AnsiConsole.MarkupLine("[bold]4. Rincian Semua Nilai & Alasan Lengkap[/]");
+        var allTable = new Table().Border(TableBorder.Rounded).BorderColor(Color.Grey)
             .AddColumn("Batch")
             .AddColumn("NPM")
             .AddColumn("Nama")
@@ -192,7 +192,7 @@ public static class SummaryCommand
 
         if (!string.IsNullOrWhiteSpace(report.SavedMarkdownPath))
         {
-            AnsiConsole.MarkupLine($"[grey]Ringkasan lengkap juga disimpan ke:[/] [cyan]{Markup.Escape(report.SavedMarkdownPath)}[/]");
+            AnsiConsole.MarkupLine($"[grey]Ringkasan lengkap juga disimpan ke:[/] [bold]{Markup.Escape(report.SavedMarkdownPath)}[/]");
         }
 
         AnsiConsole.WriteLine();

@@ -15,6 +15,7 @@ using Microsoft.Extensions.Logging;
 using NLog;
 using NLog.Extensions.Logging;
 
+Console.OutputEncoding = System.Text.Encoding.UTF8;
 LogManager.Setup().LoadConfigurationFromFile(Path.Combine(AppContext.BaseDirectory, "nlog.config"), optional: true);
 var bootstrapLogger = LogManager.GetCurrentClassLogger();
 

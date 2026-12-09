@@ -23,29 +23,39 @@ public static class ReviewCommand
         return cmd;
     }
 
-    public static async Task<int> ExecuteAsync(IServiceProvider services, string? batchId, bool allowMismatch, CancellationToken ct)
+    public static async Task<int> ExecuteAsync(
+        IServiceProvider services,
+        string? batchId,
+        bool allowMismatch,
+        CancellationToken ct,
+        bool showHeader = true,
+        bool showLogo = true)
     {
         var settings = services.GetRequiredService<AppSettings>();
         var reviewSvc = services.GetRequiredService<ReviewService>();
 
-        ConsoleUi.RenderHeader("review", settings.Assistant.Name, $"Project: {settings.Antigravity.ProjectName}");
+        if (showHeader)
+        {
+            ConsoleUi.RenderHeader("review", settings.Assistant.Name, $"Project: {settings.Antigravity.ProjectName}", showLogo: showLogo);
+        }
 
         var batches = await reviewSvc.ReviewAsync(batchId, allowMismatch, ct);
         if (batches.Count == 0)
         {
             ConsoleUi.RenderEmptyState(
                 "Belum ada folder batch lokal di workspace Antigravity.",
-                "Jalankan iflab-grader fetch terlebih dahulu.");
+                $"Jalankan {ConsoleUi.ExeName} fetch terlebih dahulu.");
             return 0;
         }
 
         var hasBlocking = false;
         foreach (var b in batches)
         {
-            AnsiConsole.MarkupLine($"[cyan bold]{Markup.Escape(b.Manifest.BatchId)}[/] [grey]({Markup.Escape(b.Manifest.AssignmentTitle)} | Target: P{b.Manifest.TargetSheetMeeting}/{b.Manifest.TargetSheetSubColumn})[/]");
+            AnsiConsole.MarkupLine($"[bold]{Markup.Escape(b.Manifest.BatchId)}[/] [grey]({Markup.Escape(b.Manifest.AssignmentTitle)} | Target: P{b.Manifest.TargetSheetMeeting}/{b.Manifest.TargetSheetSubColumn})[/]");
 
             var table = new Table()
                 .Border(TableBorder.Rounded)
+                .BorderColor(Color.Grey)
                 .AddColumn("NPM")
                 .AddColumn("Nama")
                 .AddColumn("Match")
@@ -96,9 +106,12 @@ public static class ReviewCommand
             AnsiConsole.WriteLine();
         }
 
-        AnsiConsole.MarkupLine(hasBlocking
-            ? "[yellow]Selesaikan temuan validasi di grades-draft.json sebelum menjalankan push.[/]"
-            : "Langkah berikutnya: [cyan]iflab-grader push[/] (dry-run) lalu [cyan]iflab-grader push --apply[/]");
+        if (showHeader)
+        {
+            AnsiConsole.MarkupLine(hasBlocking
+                ? "[yellow]Selesaikan temuan validasi di grades-draft.json sebelum menjalankan push.[/]"
+                : $"Langkah berikutnya: [bold]{Markup.Escape(ConsoleUi.ExeName)} push[/] (dry-run) lalu [bold]{Markup.Escape(ConsoleUi.ExeName)} push --apply[/]");
+        }
 
         return hasBlocking ? 1 : 0;
     }

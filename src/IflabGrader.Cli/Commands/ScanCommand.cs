@@ -24,12 +24,12 @@ public static class ScanCommand
         return cmd;
     }
 
-    public static async Task<int> ExecuteAsync(IServiceProvider services, int? courseId, int? meeting, CancellationToken ct)
+    public static async Task<int> ExecuteAsync(IServiceProvider services, int? courseId, int? meeting, CancellationToken ct, bool showLogo = true)
     {
         var settings = services.GetRequiredService<AppSettings>();
         var scanSvc = services.GetRequiredService<ScanService>();
 
-        ConsoleUi.RenderHeader("scan", settings.Assistant.Name, $"{settings.Spreadsheets.Count} spreadsheet dikonfigurasi");
+        ConsoleUi.RenderHeader("scan", settings.Assistant.Name, $"{settings.Spreadsheets.Count} spreadsheet dikonfigurasi", showLogo: showLogo);
 
         ScanReport report = null!;
         await AnsiConsole.Status()
@@ -50,16 +50,17 @@ public static class ScanCommand
 
         var table = new Table()
             .Border(TableBorder.Rounded)
-            .AddColumn("Batch ID")
-            .AddColumn("Kelas")
-            .AddColumn("Target Sel")
-            .AddColumn("Perlu AI")
-            .AddColumn("Auto-0")
-            .AddColumn("Sync Sheet")
-            .AddColumn("Tunggu DL")
-            .AddColumn("Sudah")
-            .AddColumn("Deadline")
-            .AddColumn("Warning");
+            .BorderColor(Color.Grey)
+            .AddColumn(new TableColumn("Batch ID").NoWrap())
+            .AddColumn(new TableColumn("Kelas").NoWrap())
+            .AddColumn(new TableColumn("Sel").NoWrap())
+            .AddColumn("AI")
+            .AddColumn("Auto0")
+            .AddColumn("Sync")
+            .AddColumn("TungguDL")
+            .AddColumn("OK")
+            .AddColumn(new TableColumn("Deadline").NoWrap())
+            .AddColumn("Warn");
 
         var totalActionable = 0;
         var totalAwaitingDeadline = 0;
@@ -80,18 +81,18 @@ public static class ScanCommand
 
             var deadlineMarkup = b.Assignment.DueDate.HasValue
                 ? (b.Assignment.DueDate.Value > now
-                    ? $"[cyan]{b.Assignment.DueDate.Value.ToLocalTime():dd MMM yyyy HH:mm}[/]"
-                    : $"[grey]{b.Assignment.DueDate.Value.ToLocalTime():dd MMM yyyy HH:mm}[/]")
+                    ? $"[bold]{b.Assignment.DueDate.Value.ToLocalTime():dd MMM yy HH:mm}[/]"
+                    : $"[grey]{b.Assignment.DueDate.Value.ToLocalTime():dd MMM yy HH:mm}[/]")
                 : "[grey]-[/]";
 
             table.AddRow(
                 Markup.Escape(b.BatchId),
                 Markup.Escape(b.Sheet.Kelas),
-                $"P{b.TargetSheetMeeting}/{b.TargetSubColumn} ({b.TargetColumnA1})",
-                aiCount > 0 ? $"[cyan bold]{aiCount}[/]" : "[grey]0[/]",
+                $"P{b.TargetSheetMeeting}/{b.TargetSubColumn}({b.TargetColumnA1})",
+                aiCount > 0 ? $"[bold]{aiCount}[/]" : "[grey]0[/]",
                 zeroCount > 0 ? $"[yellow]{zeroCount}[/]" : "[grey]0[/]",
                 syncCount > 0 ? $"[yellow]{syncCount}[/]" : "[grey]0[/]",
-                awaitingCount > 0 ? $"[cyan]{awaitingCount}[/]" : "[grey]0[/]",
+                awaitingCount > 0 ? $"[bold]{awaitingCount}[/]" : "[grey]0[/]",
                 $"[green]{doneCount}[/]",
                 deadlineMarkup,
                 warnCount > 0 ? $"[red]{warnCount}[/]" : "[grey]0[/]");
@@ -103,7 +104,7 @@ public static class ScanCommand
         AnsiConsole.WriteLine();
         if (totalActionable > 0)
         {
-            AnsiConsole.MarkupLine($"Total antrean aktif: [cyan bold]{totalActionable}[/] item. Langkah berikutnya: [cyan]iflab-grader fetch[/]");
+            AnsiConsole.MarkupLine($"Total antrean aktif: [bold]{totalActionable}[/] item. Langkah berikutnya: [bold]{Markup.Escape(ConsoleUi.ExeName)} fetch[/]");
         }
         else
         {
@@ -116,7 +117,7 @@ public static class ScanCommand
                 .Where(b => b.Students.Any(s => s.Status == StudentWorkStatus.AwaitingDeadline))
                 .OrderBy(b => b.Assignment.DueDate ?? DateTimeOffset.MaxValue)
                 .ToList();
-            AnsiConsole.MarkupLine($"[cyan]Menunggu deadline:[/] {totalAwaitingDeadline} mahasiswa pada {upcoming.Count} tugas.");
+            AnsiConsole.MarkupLine($"[bold]Menunggu deadline:[/] {totalAwaitingDeadline} mahasiswa pada {upcoming.Count} tugas.");
         }
 
         return 0;

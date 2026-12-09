@@ -39,7 +39,8 @@ public static class AutoCommand
         bool allowMismatch,
         CancellationToken ct,
         ScanScopeOverride? scopeOverride = null,
-        string headerCommandName = "auto")
+        string headerCommandName = "auto",
+        bool showLogo = true)
     {
         var settings = services.GetRequiredService<AppSettings>();
         var fetchSvc = services.GetRequiredService<FetchService>();
@@ -52,7 +53,7 @@ public static class AutoCommand
             ? $"Backup Asisten | Project: {settings.Antigravity.ProjectName}"
             : $"Pipeline 1-Klik | Project: {settings.Antigravity.ProjectName}";
 
-        ConsoleUi.RenderHeader(headerCommandName, assistantLabel, subtitle);
+        ConsoleUi.RenderHeader(headerCommandName, assistantLabel, subtitle, showLogo: showLogo);
 
         // 1. Scan + Fetch
         FetchReport fetchReport = null!;
@@ -73,7 +74,7 @@ public static class AutoCommand
             return 0;
         }
 
-        AnsiConsole.MarkupLine($"[green]Tahap 1 selesai:[/] {fetchReport.Batches.Count} batch disiapkan di [cyan]{Markup.Escape(fetchReport.AntigravityProjectPath)}[/]");
+        AnsiConsole.MarkupLine($"[green]Tahap 1 selesai:[/] {fetchReport.Batches.Count} batch disiapkan di [bold]{Markup.Escape(fetchReport.AntigravityProjectPath)}[/]");
         AnsiConsole.WriteLine();
 
         // 2. Auto-trigger Antigravity runner only for batches that still have pending NeedsAiGrading PDFs
@@ -124,14 +125,14 @@ public static class AutoCommand
             }
 
             var panel = new Panel(
-                $"Masih ada [cyan bold]{pendingAiCount}[/] submission PDF yang menunggu penilaian AI di Antigravity.\n" +
-                $"1. Buka folder project: [cyan]{Markup.Escape(fetchReport.AntigravityProjectPath)}[/]\n" +
-                $"2. Jalankan penilaian di Antigravity sesuai [cyan]GRADING_PROMPT.md[/].\n" +
-                "3. Setelah selesai, tekan [cyan]Enter[/] di sini untuk lanjut Review & Push (atau ketik [yellow]q[/] lalu Enter untuk berhenti).")
+                $"Masih ada [bold]{pendingAiCount}[/] submission PDF yang menunggu penilaian AI di Antigravity.\n" +
+                $"1. Buka folder project: [bold]{Markup.Escape(fetchReport.AntigravityProjectPath)}[/]\n" +
+                $"2. Jalankan penilaian di Antigravity sesuai [bold]GRADING_PROMPT.md[/].\n" +
+                "3. Setelah selesai, tekan [bold]Enter[/] di sini untuk lanjut Review & Push (atau ketik [yellow]q[/] lalu Enter untuk berhenti).")
             {
                 Header = new PanelHeader(" Tahap 2/4: Menunggu Penilaian Antigravity "),
                 Border = BoxBorder.Rounded,
-                BorderStyle = new Style(Color.Cyan)
+                BorderStyle = new Style(Color.Grey)
             };
             AnsiConsole.Write(panel);
 
@@ -144,11 +145,12 @@ public static class AutoCommand
         }
 
         // 3. Review & Validation
-        AnsiConsole.MarkupLine("[cyan bold]Tahap 3/4: Review & Validasi Draft Nilai[/]");
+        ConsoleUi.RenderSectionRule("Tahap 3/4: Review & Validasi Draft Nilai");
+        AnsiConsole.WriteLine();
         var reviewExit = 0;
         foreach (var bid in batchIds)
         {
-            var code = await ReviewCommand.ExecuteAsync(services, bid, allowMismatch, ct);
+            var code = await ReviewCommand.ExecuteAsync(services, bid, allowMismatch, ct, showHeader: false);
             if (code != 0) reviewExit = code;
         }
 
@@ -172,7 +174,7 @@ public static class AutoCommand
             var recheckExit = 0;
             foreach (var bid in batchIds)
             {
-                var code = await ReviewCommand.ExecuteAsync(services, bid, allowMismatch, ct);
+                var code = await ReviewCommand.ExecuteAsync(services, bid, allowMismatch, ct, showHeader: false);
                 if (code != 0) recheckExit = code;
             }
 
@@ -187,11 +189,12 @@ public static class AutoCommand
         }
 
         // 4. Push Dry-Run -> Confirm -> Apply
-        AnsiConsole.MarkupLine("[cyan bold]Tahap 4/4: Simulasi Push (Dry-Run)[/]");
+        ConsoleUi.RenderSectionRule("Tahap 4/4: Simulasi Push (Dry-Run)");
+        AnsiConsole.WriteLine();
         var dryExit = 0;
         foreach (var bid in batchIds)
         {
-            var code = await PushCommand.ExecuteAsync(services, new PushOptions(BatchId: bid, Apply: false, AllowNpmMismatch: allowMismatch), ct);
+            var code = await PushCommand.ExecuteAsync(services, new PushOptions(BatchId: bid, Apply: false, AllowNpmMismatch: allowMismatch), ct, showHeader: false);
             if (code != 0) dryExit = code;
         }
 
@@ -214,7 +217,7 @@ public static class AutoCommand
         var applyExit = 0;
         foreach (var bid in batchIds)
         {
-            var code = await PushCommand.ExecuteAsync(services, new PushOptions(BatchId: bid, Apply: true, AllowNpmMismatch: allowMismatch), ct);
+            var code = await PushCommand.ExecuteAsync(services, new PushOptions(BatchId: bid, Apply: true, AllowNpmMismatch: allowMismatch), ct, showHeader: false);
             if (code != 0) applyExit = code;
         }
 

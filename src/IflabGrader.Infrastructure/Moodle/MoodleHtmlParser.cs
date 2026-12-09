@@ -72,9 +72,19 @@ public static partial class MoodleHtmlParser
             ? string.Empty
             : Regex.Replace(introNode.TextContent.Trim(), @"\n{3,}", "\n\n");
 
-        var attachments = doc.QuerySelectorAll("a[href*='mod_assign/introattachment']")
+        var attachmentLinks = doc.QuerySelectorAll("a[href*='mod_assign/introattachment']")
             .Select(a => a.GetAttribute("href"))
-            .Where(h => !string.IsNullOrWhiteSpace(h))
+            .Where(h => !string.IsNullOrWhiteSpace(h));
+
+        var embeddedImages = introNode is null
+            ? Enumerable.Empty<string?>()
+            : introNode.QuerySelectorAll("img[src]")
+                .Select(img => img.GetAttribute("src"))
+                .Where(s => !string.IsNullOrWhiteSpace(s)
+                            && !s!.TrimStart().StartsWith("data:", StringComparison.OrdinalIgnoreCase));
+
+        var attachments = attachmentLinks
+            .Concat(embeddedImages)
             .Select(h => ToAbsoluteUrl(baseUrl, h!))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();

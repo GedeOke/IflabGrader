@@ -27,13 +27,15 @@ public static class ConsoleUi
         grid.AddColumn(new GridColumn());
 
         var logo = string.Join('\n',
-            "[bold white]██[/]  [bold white]██████[/]   [red bold]▄[/]",
-            "[bold white]██[/]  [bold white]██[/]     [red bold]▄█▀[/]",
-            "[bold white]██[/]  [bold white]██ ███[/] [red bold]▀[/]",
-            "[bold white]██[/]  [bold white]██  ██[/]",
-            "[bold white]██[/]  [bold white]██████[/]");
+            "[bold white]██  ██████[/]     [red bold]▄█▀[/]",
+            "[bold white]██  ██[/]    [red bold]▀▄ ▄█▀[/]",
+            "[bold white]██  ██[/]     [red bold]▀█▀[/]",
+            "[bold white]██  ██  ██████[/]",
+            "[bold white]██  ██      ██[/]",
+            "[bold white]██  ██████████[/]");
 
         var info = string.Join('\n',
+            string.Empty,
             $"[bold white]iflab-grader[/] [red bold]{Markup.Escape(AppVersion)}[/] [grey]|[/] [white]{Markup.Escape(commandName)}[/]",
             $"[grey]Asisten :[/] {Markup.Escape(assistantName)}",
             $"[grey]Info    :[/] {Markup.Escape(detail)}",

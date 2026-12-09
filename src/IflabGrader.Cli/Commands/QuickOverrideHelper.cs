@@ -60,7 +60,7 @@ public static class QuickOverrideHelper
                 new SelectionPrompt<string>()
                     .Title("Pilih mahasiswa yang nilainya ingin diubah:")
                     .PageSize(12)
-                    .HighlightStyle(new Style(Color.Cyan, decoration: Decoration.Bold))
+                    .HighlightStyle(ConsoleUi.HighlightStyle)
                     .AddChoices(choices));
 
             if (selected == doneChoice)
@@ -73,7 +73,7 @@ public static class QuickOverrideHelper
             var maxScore = settings.Grading.MaxScore;
 
             var newScore = AnsiConsole.Prompt(
-                new TextPrompt<int>($"Nilai akhir baru untuk [cyan]{Markup.Escape(target.Entry.StudentName)}[/] ({minScore}-{maxScore}):")
+                new TextPrompt<int>($"Nilai akhir baru untuk [bold]{Markup.Escape(target.Entry.StudentName)}[/] ({minScore}-{maxScore}):")
                     .DefaultValue(target.Entry.FinalScore ?? settings.Grading.MinScore)
                     .Validate(v => v >= minScore && v <= maxScore
                         ? ValidationResult.Success()
@@ -111,7 +111,7 @@ public static class QuickOverrideHelper
 
             await batchRepo.SaveGradeDraftAsync(target.BatchId, target.Draft, ct);
             anyModified = true;
-            AnsiConsole.MarkupLine($"[green]Tersimpan:[/] {Markup.Escape(target.Entry.StudentName)} -> Final [cyan bold]{newScore}[/]");
+            AnsiConsole.MarkupLine($"[green]Tersimpan:[/] {Markup.Escape(target.Entry.StudentName)} -> Final [bold]{newScore}[/]");
         }
 
         return anyModified;

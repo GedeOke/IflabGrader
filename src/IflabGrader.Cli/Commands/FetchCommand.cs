@@ -23,12 +23,12 @@ public static class FetchCommand
         return cmd;
     }
 
-    public static async Task<int> ExecuteAsync(IServiceProvider services, int? courseId, int? meeting, CancellationToken ct)
+    public static async Task<int> ExecuteAsync(IServiceProvider services, int? courseId, int? meeting, CancellationToken ct, bool showLogo = true)
     {
         var settings = services.GetRequiredService<AppSettings>();
         var fetchSvc = services.GetRequiredService<FetchService>();
 
-        ConsoleUi.RenderHeader("fetch", settings.Assistant.Name, $"Project: {settings.Antigravity.ProjectName}");
+        ConsoleUi.RenderHeader("fetch", settings.Assistant.Name, $"Project: {settings.Antigravity.ProjectName}", showLogo: showLogo);
 
         FetchReport report = null!;
         await AnsiConsole.Status()
@@ -42,13 +42,14 @@ public static class FetchCommand
         {
             ConsoleUi.RenderEmptyState(
                 "Tidak ada batch baru yang perlu diunduh saat ini.",
-                "Jalankan iflab-grader scan untuk melihat status lengkap tiap pertemuan.");
+                $"Jalankan {ConsoleUi.ExeName} scan untuk melihat status lengkap tiap pertemuan.");
             ConsoleUi.RenderWarnings(report.Warnings);
             return 0;
         }
 
         var table = new Table()
             .Border(TableBorder.Rounded)
+            .BorderColor(Color.Grey)
             .AddColumn("Batch ID")
             .AddColumn("PDF Diunduh")
             .AddColumn("Auto-Zero")
@@ -59,7 +60,7 @@ public static class FetchCommand
         foreach (var b in report.Batches)
         {
             table.AddRow(
-                $"[cyan]{Markup.Escape(b.BatchId)}[/]",
+                $"[bold]{Markup.Escape(b.BatchId)}[/]",
                 b.PdfCount.ToString(),
                 b.AutoZeroCount.ToString(),
                 b.SyncOnlyCount.ToString(),
@@ -71,8 +72,8 @@ public static class FetchCommand
         ConsoleUi.RenderWarnings(report.Warnings);
 
         AnsiConsole.WriteLine();
-        AnsiConsole.MarkupLine($"Workspace Antigravity siap di: [cyan]{Markup.Escape(report.AntigravityProjectPath)}[/]");
-        AnsiConsole.MarkupLine("Buka folder tersebut di Antigravity, jalankan penilaian sesuai [cyan]GRADING_PROMPT.md[/], lalu jalankan [cyan]iflab-grader review[/].");
+        AnsiConsole.MarkupLine($"Workspace Antigravity siap di: [bold]{Markup.Escape(report.AntigravityProjectPath)}[/]");
+        AnsiConsole.MarkupLine($"Buka folder tersebut di Antigravity, jalankan penilaian sesuai [bold]GRADING_PROMPT.md[/], lalu jalankan [bold]{Markup.Escape(ConsoleUi.ExeName)} review[/].");
         return 0;
     }
 }

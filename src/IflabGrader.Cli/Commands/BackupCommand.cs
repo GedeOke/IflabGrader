@@ -47,10 +47,10 @@ public static partial class BackupCommand
         return cmd;
     }
 
-    public static async Task<int> RunInteractiveAsync(IServiceProvider services, CancellationToken ct)
+    public static async Task<int> RunInteractiveAsync(IServiceProvider services, CancellationToken ct, bool showLogo = true)
     {
         var settings = services.GetRequiredService<AppSettings>();
-        ConsoleUi.RenderHeader("backup", settings.Assistant.Name, "Mode Backup Asisten (terpisah dari pipeline utama)");
+        ConsoleUi.RenderHeader("backup", settings.Assistant.Name, "Mode Backup Asisten (terpisah dari pipeline utama)", showLogo: showLogo);
 
         string url;
         string? defaultKelas = null;
@@ -75,7 +75,7 @@ public static partial class BackupCommand
             var selected = AnsiConsole.Prompt(
                 new SelectionPrompt<string>()
                     .Title("Pilih spreadsheet target backup:")
-                    .HighlightStyle(new Style(Color.Cyan, decoration: Decoration.Bold))
+                    .HighlightStyle(ConsoleUi.HighlightStyle)
                     .AddChoices(choices.Select(c => c.Label).Append(pasteNew)));
 
             if (selected == pasteNew)
@@ -179,7 +179,8 @@ public static partial class BackupCommand
             allowMismatch: allowMismatch,
             ct: ct,
             scopeOverride: scopeOverride,
-            headerCommandName: "backup");
+            headerCommandName: "backup",
+            showLogo: !interactive);
     }
 
     public static HashSet<int> ParseMeetingList(string? raw)
